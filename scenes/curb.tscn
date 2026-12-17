@@ -1,0 +1,42 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/rounded_box_mesh.gd" id="1_rbox"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_choco"]
+albedo_color = Color(0.482, 0.259, 0.149, 1)
+roughness = 0.55
+
+[sub_resource type="PrimitiveMesh" id="RoundedBoxMesh_bar"]
+material = SubResource("StandardMaterial3D_choco")
+script = ExtResource("1_rbox")
+size = Vector3(0.96, 0.3, 0.96)
+radius = 0.08
+segments = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_groove"]
+albedo_color = Color(0.369, 0.192, 0.106, 1)
+roughness = 0.8
+
+[sub_resource type="BoxMesh" id="BoxMesh_groove_x"]
+material = SubResource("StandardMaterial3D_groove")
+size = Vector3(0.78, 0.02, 0.05)
+
+[sub_resource type="BoxMesh" id="BoxMesh_groove_z"]
+material = SubResource("StandardMaterial3D_groove")
+size = Vector3(0.05, 0.02, 0.78)
+
+[node name="Curb" type="Node3D"]
+
+[node name="Bar" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0)
+mesh = SubResource("RoundedBoxMesh_bar")
+
+[node name="GrooveX" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_groove_x")
+
+[node name="GrooveZ" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+cast_shadow = 0
+mesh = SubResource("BoxMesh_groove_z")

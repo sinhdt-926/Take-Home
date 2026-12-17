@@ -5,17 +5,22 @@ extends Node3D
 const CAMERA_DISTANCE := 20.0
 const RESULT_PADDING := 0.3  # nghỉ thêm sau animation cuối rồi mới hiện Thắng/Thua
 const TILE_SIZE := 0.94  # ô lưới nhỏ hơn 1 ô một chút -> khe hở thành đường kẻ lưới
-const CURB_HEIGHT := 0.3  # vật cản: bệ thấp, đủ 1 ô để các ô liền nhau ghép thành dải lề đường
-const PALETTE := {
-	"red": Color("#e74c3c"),
-	"blue": Color("#3498db"),
-	"green": Color("#2ecc71"),
-	"yellow": Color("#f1c40f"),
-	"purple": Color("#9b59b6"),
-	"orange": Color("#e67e22"),
-	"pink": Color("#ff6fa9"),
-	"cyan": Color("#22d3ee"),
+const CANDY_SHADER := preload("res://view/candy.gdshader")
+const OUTLINE_COLOR := Color("#6b2335")
+const PALETTE := {  # màu thạch
+	"red": Color("#ff5d73"),
+	"blue": Color("#4fb3ff"),
+	"green": Color("#5fd68a"),
+	"yellow": Color("#ffcf3f"),
+	"purple": Color("#b77cff"),
+	"orange": Color("#ff9a4d"),
+	"pink": Color("#ff8fc8"),
+	"cyan": Color("#45dbe0"),
 }
+
+## Viên thạch (gốc phải có script BlockView) và bệ chặn "#": chỉnh hình dáng trong scene của chúng.
+@export var block_scene: PackedScene = preload("res://scenes/jelly_block.tscn")
+@export var curb_scene: PackedScene = preload("res://scenes/curb.tscn")
 
 var state: GameState
 var layout: BoardLayout
@@ -23,26 +28,22 @@ var current_level: int = 0
 
 var _block_views: Dictionary = {}  # id -> BlockView
 var _tray_views: Array[BlockView] = []  # cùng thứ tự với state.holder.items()
-var _materials: Dictionary = {}  # color -> [open, closed]
+var _materials: Dictionary = {}  # color -> [thức, ngủ] (shader kẹo cel + next_pass viền grow)
 var _slot_mesh: PlaneMesh
 var _slot_material: StandardMaterial3D
 var _tile_mesh: PlaneMesh
 var _tile_material: StandardMaterial3D
 var _road_material: StandardMaterial3D
-var _curb_mesh: BoxMesh
-var _curb_material: StandardMaterial3D
 var _grid_root: Node3D
 
 @onready var camera: Camera3D = $Camera3D
 @onready var floor_mesh: MeshInstance3D = $Floor
 @onready var board_root: Node3D = %Board
 @onready var tray_root: Node3D = %Tray
-@onready var level_label: Label = %LevelLabel
-@onready var restart_button: Button = %RestartButton
-@onready var result_panel: PanelContainer = %ResultPanel
-@onready var result_label: Label = %ResultLabel
-@onready var next_button: Button = %NextButton
-@onready var retry_button: Button = %RetryButton
+@onready var hud: Hud = %Hud
+@onready var result_panel: ResultPanel = %ResultPanel
+@onready var settings_panel: SettingsPanel = %SettingsPanel
+@onready var main_menu: MainMenu = %MainMenu
 
 
 func _ready() -> void:
@@ -50,21 +51,26 @@ func _ready() -> void:
 	_grid_root = Node3D.new()
 	_grid_root.name = "Grid"
 	add_child(_grid_root)
-	restart_button.pressed.connect(func() -> void: start(current_level))
-	retry_button.pressed.connect(func() -> void: start(current_level))
-	next_button.pressed.connect(func() -> void: start((current_level + 1) % LevelCatalog.count()))
+	hud.settings_pressed.connect(_open_settings)
+	hud.restart_pressed.connect(func() -> void: start(current_level))
+	settings_panel.quit_pressed.connect(_open_main_menu)
+	result_panel.retry_pressed.connect(func() -> void: start(current_level))
+	result_panel.next_pressed.connect(func() -> void: start((current_level + 1) % LevelCatalog.count()))
+	result_panel.menu_pressed.connect(_open_main_menu)
+	main_menu.play_pressed.connect(_on_menu_play)
 	get_viewport().size_changed.connect(_fit_camera)
 	start(0)
+	_open_main_menu()
 
 
 func start(level_index: int) -> void:
 	var level := LevelCatalog.load_index(level_index)
 	if level == null:
-		_show_error("Không tải được màn %d" % (level_index + 1))
+		_show_error("Failed to load level %d" % (level_index + 1))
 		return
 	var errors := level.validate()
 	if not errors.is_empty():
-		_show_error("Màn %d lỗi: %s" % [level_index + 1, errors[0]])
+		_show_error("Level %d error: %s" % [level_index + 1, errors[0]])
 		push_error("Level %d invalid: %s" % [level_index + 1, ", ".join(errors)])
 		return
 
@@ -78,20 +84,18 @@ func start(level_index: int) -> void:
 	_tray_views.clear()
 
 	for b in level.blocks:
-		var view := BlockView.new()
+		var view := block_scene.instantiate() as BlockView
 		board_root.add_child(view)
 		var mats: Array = _materials[b.color]
-		view.setup(b.id, mats[0], mats[1])
+		view.setup(b.id, mats[0], mats[1], PALETTE[b.color])
 		view.position = layout.cell_to_world(b.cell) + Vector3(0, BlockView.HEIGHT / 2.0, 0)
 		_block_views[b.id] = view
 
-	# Vẽ đúng lưới của màn: ô bãi sáng, ô làn màu đường, "#" là bệ lề đường, ô "K" là khay (bên dưới).
-	# Ô "." ở hai đầu hàng khay không vẽ gì.
+	# Vẽ đúng lưới của màn: ô bãi màu kem, làn màu caramel, "#" là thanh socola, ô "K" là khay
+	# (bên dưới). Ô "." ở hai đầu hàng khay không vẽ gì.
 	for c in level.obstacles:
-		var curb := MeshInstance3D.new()
-		curb.mesh = _curb_mesh
-		curb.material_override = _curb_material
-		curb.position = layout.cell_to_world(c) + Vector3(0, CURB_HEIGHT / 2.0, 0)
+		var curb := curb_scene.instantiate() as Node3D
+		curb.position = layout.cell_to_world(c)
 		_grid_root.add_child(curb)
 	for y in level.tray_row:
 		for x in level.width:
@@ -100,6 +104,7 @@ func start(level_index: int) -> void:
 				continue
 			var tile := MeshInstance3D.new()
 			tile.mesh = _tile_mesh
+			tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			tile.material_override = _road_material if y == level.lane_row else _tile_material
 			tile.position = layout.cell_to_world(c) + Vector3(0, 0.005, 0)
 			_grid_root.add_child(tile)
@@ -107,12 +112,14 @@ func start(level_index: int) -> void:
 	for i in level.holder_capacity:
 		var slot := MeshInstance3D.new()
 		slot.mesh = _slot_mesh
+		slot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		slot.material_override = _slot_material
 		slot.position = layout.tray_slot_pos(i) + Vector3(0, 0.01, 0)
 		tray_root.add_child(slot)
 
-	level_label.text = "Màn %d · %s" % [level_index + 1, level.name]
-	result_panel.hide()
+	hud.set_level(level_index + 1)
+	result_panel.close()
+	settings_panel.close()
 	_refresh_open()
 	_fit_camera()
 
@@ -131,6 +138,8 @@ func tap_block(id: int) -> Dictionary:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if main_menu.visible or settings_panel.visible or result_panel.visible:
+		return
 	# Trên điện thoại/web, chạm được Godot giả lập thành chuột trái.
 	var mb := event as InputEventMouseButton
 	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
@@ -163,7 +172,7 @@ func _animate_collect(result: Dictionary) -> void:
 	for c in result["route"]:
 		steps.append(layout.cell_to_world(c) + Vector3(0, BlockView.HEIGHT / 2.0, 0))
 	_tray_views.insert(index, view)
-	view.travel(steps)  # lăn từng ô theo lộ trình trên lưới, kết thúc tại ô khay `index`
+	view.travel(steps)  # trượt theo lộ trình trên lưới, kết thúc tại ô khay `index`
 
 	if matched.is_empty():
 		for i in _tray_views.size():
@@ -190,7 +199,7 @@ func _animate_collect(result: Dictionary) -> void:
 		_show_result_when_idle(result["status"])
 
 
-## Đợi mọi khối dừng hẳn (lăn xong, dồn chỗ xong, nổ xong) rồi mới hiện Thắng/Thua.
+## Đợi mọi khối dừng hẳn (trượt xong, dồn chỗ xong, nổ xong) rồi mới hiện Thắng/Thua.
 func _show_result_when_idle(status: GameState.Status) -> void:
 	var for_state := state
 	while true:
@@ -203,11 +212,7 @@ func _show_result_when_idle(status: GameState.Status) -> void:
 	if for_state != state:
 		return
 	var won := status == GameState.Status.WON
-	result_label.text = "Thắng!" if won else "Hết chỗ trong khay!"
-	next_button.visible = won
-	var is_last := current_level == LevelCatalog.count() - 1
-	next_button.text = "Chơi lại từ đầu" if is_last else "Màn tiếp"
-	result_panel.show()
+	result_panel.show_result(won, current_level == LevelCatalog.count() - 1)
 
 
 func _all_blocks_idle() -> bool:
@@ -241,38 +246,60 @@ func _fit_camera() -> void:
 
 
 func _build_materials() -> void:
+	var outline := StandardMaterial3D.new()
+	outline.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outline.cull_mode = BaseMaterial3D.CULL_FRONT
+	outline.albedo_color = OUTLINE_COLOR
+	outline.grow = true
+	outline.grow_amount = 0.038
+
 	for color_name in PALETTE:
 		var base: Color = PALETTE[color_name]
-		var open := StandardMaterial3D.new()
-		open.albedo_color = base
-		open.roughness = 0.6
-		var closed := StandardMaterial3D.new()
-		closed.albedo_color = base.darkened(0.45)
-		closed.roughness = 0.9
+		var open := ShaderMaterial.new()
+		open.shader = CANDY_SHADER
+		open.set_shader_parameter("base_color", base)
+		open.next_pass = outline
+		var closed := open.duplicate() as ShaderMaterial
+		closed.set_shader_parameter("gloss", 0.35)
+		closed.next_pass = outline
 		_materials[color_name] = [open, closed]
 	_tile_mesh = PlaneMesh.new()
 	_tile_mesh.size = Vector2(TILE_SIZE, TILE_SIZE)
 	_tile_material = StandardMaterial3D.new()
-	_tile_material.albedo_color = Color("#a3a9b2")
+	_tile_material.albedo_color = Color("#efd6c0")
 	_tile_material.roughness = 1.0
 	_road_material = StandardMaterial3D.new()
-	_road_material.albedo_color = Color("#6b717a")
+	_road_material.albedo_color = Color("#d8a065")
 	_road_material.roughness = 1.0
-	_curb_mesh = BoxMesh.new()
-	_curb_mesh.size = Vector3(1.0, CURB_HEIGHT, 1.0)
-	_curb_material = StandardMaterial3D.new()
-	_curb_material.albedo_color = Color("#d9c9ae")
-	_curb_material.roughness = 0.9
 	_slot_mesh = PlaneMesh.new()
 	_slot_mesh.size = Vector2(0.95, 0.95)
 	_slot_material = StandardMaterial3D.new()
-	_slot_material.albedo_color = Color(1, 1, 1, 0.35)
+	_slot_material.albedo_color = Color(0.84, 0.55, 0.66, 0.78)
 	_slot_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_slot_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_slot_material.roughness = 1.0
+
+
+func _open_settings() -> void:
+	if result_panel.visible or main_menu.visible:
+		return
+	settings_panel.open()
+
+
+func _open_main_menu() -> void:
+	result_panel.close()
+	settings_panel.close()
+	hud.hide()
+	main_menu.open(current_level, LevelCatalog.count())
+
+
+func _on_menu_play(level_index: int) -> void:
+	main_menu.close()
+	hud.show()
+	start(level_index)
 
 
 func _show_error(message: String) -> void:
-	level_label.text = message
+	hud.set_title(message)
 	push_error(message)
 
 
