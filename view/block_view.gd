@@ -8,30 +8,32 @@ extends Node3D
 enum Mode { BOARD, TRAVEL, TRAY, POP }
 
 const HEIGHT := 0.88
-const MATCH_TIME := 0.4  # phồng lên rồi biến mất khi nổ
-const POP_GROW := 0.35
-const SHAKE_TIME := 0.35
+const MATCH_TIME := 0.30  # nhấc lên tụ vào tâm rồi bung nổ trên cao
+const POP_CLEAR_RATIO := 0.28  # sau ~85ms bộ 3 đã nhấc khỏi khay -> nhường ô ngay cho khối tiếp theo
+const POP_LIFT := 1.35  # độ cao nhấc lên khỏi mặt khay khi tụ nổ
+const POP_GATHER := 0.55  # tỉ lệ thời gian bay lên & tụ lại trước khi bung nổ
+const SHAKE_TIME := 0.28
 const ESTIMATE_DT := 1.0 / 120.0
 
 @export_group("Trượt")
-@export var max_speed := 9.0  ## ô/giây
-@export var corner_speed := 3.5
-@export var acceleration := 38.0
-@export var deceleration := 42.0
-@export var min_speed := 0.8
+@export var max_speed := 15.5  ## ô/giây
+@export var corner_speed := 7.5
+@export var acceleration := 88.0
+@export var deceleration := 92.0
+@export var min_speed := 2.8
 
 @export_group("Khay")
-@export var tray_stiffness := 140.0
-@export var tray_damping := 16.0
+@export var tray_stiffness := 380.0
+@export var tray_damping := 34.0
 
 @export_group("Nhún")
 @export_range(0.0, 2.0, 0.05) var wobble := 1.0
-@export var stretch_amount := 0.18
-@export var skid_kick := 0.6
-@export var lean_kick := 1.0
-@export var twist_kick := 1.2
-@export var start_squash := 3.5
-@export var land_squash := 3.8
+@export var stretch_amount := 0.16
+@export var skid_kick := 0.32
+@export var lean_kick := 0.65
+@export var twist_kick := 0.75
+@export var start_squash := 3.2
+@export var land_squash := 3.4
 
 @export_group("Sống động")
 @export var idle_jiggle := 0.032  ## nhún thở dẻo khi đứng yên
@@ -56,14 +58,15 @@ var _s := 0.0
 var _v := 0.0
 var _dir := Vector3.BACK
 var _arrive_msec := 0
+var _enter_after_msec := 0
 
 var _tray_target := Vector3.ZERO
 var _tray_vel := Vector3.ZERO
-var _has_pending_slide := false
-var _slide_target := Vector3.ZERO
-var _slide_not_before_msec := 0
+var _slides: Array[Dictionary] = []  # hàng đợi {"target": Vector3, "not_before": int} theo thứ tự thời gian
 var _pop_at_msec := -1
 var _pop_t := 0.0
+var _pop_start_pos := Vector3.ZERO
+var _pop_gather_target := Vector3.INF
 var _shake_t := 0.0
 
 var _squash := 0.0
@@ -114,9 +117,10 @@ func _wake() -> void:
 	_squash_vel -= 3.0 * wobble
 
 
-func travel(steps: Array[Vector3]) -> void:
+func travel(steps: Array[Vector3], enter_after_msec: int = 0) -> void:
 	set_open(true)
 	_path = _corners(position, steps)
+	_enter_after_msec = enter_after_msec
 	if _path.size() < 2:
 		_arrive()
 		return
@@ -125,7 +129,10 @@ func travel(steps: Array[Vector3]) -> void:
 	_s = 0.0
 	_v = 0.0
 	_dir = (_path[1] - _path[0]).normalized()
-	_arrive_msec = now_msec() + int(_estimate_duration() * 1000.0)
+	var now := now_msec()
+	_arrive_msec = now + int(_estimate_duration() * 1000.0)
+	if _enter_after_msec > now:
+		_arrive_msec = maxi(_arrive_msec, _enter_after_msec + 150)
 	_squash_vel -= start_squash * wobble
 
 
@@ -136,15 +143,28 @@ func arrival_msec() -> int:
 func slide_to(target: Vector3, not_before_msec: int = 0) -> void:
 	if _pop_at_msec >= 0:
 		return
-	var keep_wait := _slide_not_before_msec if _slide_not_before_msec > now_msec() else 0
-	_has_pending_slide = true
-	_slide_target = target
-	_slide_not_before_msec = maxi(not_before_msec, keep_wait)
+	var now := now_msec()
+	if not_before_msec > now:
+		# Trượt trễ (ví dụ dồn chỗ sau khi bộ 3 nổ): giữ các bước trượt sớm hơn (như lùi nhường chỗ),
+		# chỉ thay thế các bước cùng hoặc muộn hơn mốc mới.
+		while not _slides.is_empty() and int(_slides[_slides.size() - 1]["not_before"]) >= not_before_msec:
+			_slides.pop_back()
+		_slides.append({"target": target, "not_before": not_before_msec})
+	else:
+		# Trượt ngay (nhường chỗ): nếu đang chờ một lần nổ trước đó chưa xong thì cập nhật đích
+		# của bước chờ đó để không trượt đè lên khối đang nổ; ngược lại trượt ngay lập tức.
+		if not _slides.is_empty() and int(_slides[_slides.size() - 1]["not_before"]) > now:
+			_slides[_slides.size() - 1]["target"] = target
+		else:
+			_slides.clear()
+			_slides.append({"target": target, "not_before": 0})
 
 
-func pop_at(at_msec: int) -> void:
+func pop_at(at_msec: int, gather_target: Vector3 = Vector3.INF) -> void:
 	_pop_at_msec = at_msec
-	_has_pending_slide = false
+	_pop_gather_target = gather_target
+	while not _slides.is_empty() and int(_slides[_slides.size() - 1]["not_before"]) >= at_msec:
+		_slides.pop_back()
 
 
 func play_shake() -> void:
@@ -154,7 +174,7 @@ func play_shake() -> void:
 
 
 func is_idle() -> bool:
-	if _mode == Mode.TRAVEL or _mode == Mode.POP or _has_pending_slide or _pop_at_msec >= 0:
+	if _mode == Mode.TRAVEL or _mode == Mode.POP or not _slides.is_empty() or _pop_at_msec >= 0:
 		return false
 	if _shake_t > 0.0 or _hop_y > 0.0 or _hop_vel != 0.0:
 		return false
@@ -170,11 +190,27 @@ func _process(delta: float) -> void:
 		Mode.TRAY:
 			_step_tray(delta)
 		Mode.POP:
-			_pop_t += delta
-			if _pop_t >= MATCH_TIME:
-				queue_free()
+			_step_pop(delta)
 	_step_springs(delta)
 	_apply_body()
+
+
+func _step_pop(delta: float) -> void:
+	_pop_t += delta
+	if _pop_t >= MATCH_TIME:
+		queue_free()
+		return
+	var u := clampf(_pop_t / MATCH_TIME, 0.0, 1.0)
+	var g := clampf(u / POP_GATHER, 0.0, 1.0)
+	# Nhấc vọt lên nhanh (ease-out bậc 3) để hở hẳn ô khay bên dưới, đồng thời kéo tụ ngang về tâm bộ 3.
+	var lift_e := 1.0 - pow(1.0 - g, 3.0)
+	var gather_e := g * g * (3.0 - 2.0 * g)
+	var peak_y := _pop_gather_target.y + POP_LIFT
+	position = Vector3(
+		lerpf(_pop_start_pos.x, _pop_gather_target.x, gather_e),
+		lerpf(_pop_start_pos.y, peak_y, lift_e),
+		lerpf(_pop_start_pos.z, _pop_gather_target.z, gather_e)
+	)
 
 
 func _step_travel(delta: float) -> void:
@@ -182,9 +218,26 @@ func _step_travel(delta: float) -> void:
 	var b := _path[_seg + 1]
 	var length := a.distance_to(b)
 	var last := _seg == _path.size() - 2
+	_dir = (b - a).normalized()
+
+	# Nếu ô khay đích đang bận chờ bộ 3 cũ nổ xong, khối mới dừng gọn trên làn (cách khay 1 ô)
+	# rồi lọt ngay vào ô khi khối cũ biến mất để không bao giờ cắm chồng lên nhau.
+	if last and _enter_after_msec > now_msec():
+		var hold_s := maxf(0.0, length - 1.0)
+		if _s >= hold_s:
+			_s = hold_s
+			_v = 0.0
+			position = a + _dir * _s
+			face.look = Vector2(_dir.x, -_dir.z)
+			return
+		_v = _next_speed(_v, hold_s - _s, true, delta)
+		_s = minf(_s + _v * delta, hold_s)
+		position = a + _dir * _s
+		face.look = Vector2(_dir.x, -_dir.z)
+		return
+
 	_v = _next_speed(_v, length - _s, last, delta)
 	_s += _v * delta
-	_dir = (b - a).normalized()
 	if _s >= length:
 		if last:
 			position = b
@@ -202,13 +255,17 @@ func _step_travel(delta: float) -> void:
 
 func _step_tray(delta: float) -> void:
 	var now := now_msec()
+	while not _slides.is_empty() and now >= int(_slides[0]["not_before"]):
+		_tray_target = _slides.pop_front()["target"]
 	if _pop_at_msec >= 0 and now >= _pop_at_msec:
 		_mode = Mode.POP
 		_pop_t = 0.0
+		_pop_start_pos = position
+		if _pop_gather_target == Vector3.INF:
+			_pop_gather_target = position
+		mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		face.look = Vector2.ZERO
 		return
-	if _has_pending_slide and now >= _slide_not_before_msec:
-		_has_pending_slide = false
-		_tray_target = _slide_target
 	_tray_vel += (tray_stiffness * (_tray_target - position) - tray_damping * _tray_vel) * delta
 	position += _tray_vel * delta
 	if _tray_vel.length() > 0.6:
@@ -307,8 +364,17 @@ func _apply_body() -> void:
 		stretch = minf(0.15, _tray_vel.length() * 0.03) * wobble
 	var pop_scale := 1.0
 	if _mode == Mode.POP:
-		var t := clampf(_pop_t / MATCH_TIME, 0.0, 1.0)
-		pop_scale = 1.0 + 0.35 * t / POP_GROW if t < POP_GROW else 1.35 * (1.0 - (t - POP_GROW) / (1.0 - POP_GROW))
+		var u := clampf(_pop_t / MATCH_TIME, 0.0, 1.0)
+		if u < POP_GATHER:
+			var g := u / POP_GATHER
+			pop_scale = lerpf(1.0, 1.15, g)
+		else:
+			var b := (u - POP_GATHER) / (1.0 - POP_GATHER)
+			if b < 0.28:
+				pop_scale = lerpf(1.15, 1.34, b / 0.28)
+			else:
+				var shrink := (b - 0.28) / 0.72
+				pop_scale = lerpf(1.34, 0.001, shrink * shrink)
 		pop_scale = maxf(pop_scale, 0.001)
 
 	var orient := Basis(Vector3.UP, atan2(_dir.x, _dir.z))

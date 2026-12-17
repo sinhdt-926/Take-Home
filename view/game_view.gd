@@ -28,6 +28,7 @@ var current_level: int = 0
 
 var _block_views: Dictionary = {}  # id -> BlockView
 var _tray_views: Array[BlockView] = []  # cùng thứ tự với state.holder.items()
+var _slot_busy_until: Dictionary = {}  # slot_index -> msec (ô khay đang có bộ 3 chờ nổ)
 var _materials: Dictionary = {}  # color -> [thức, ngủ] (shader kẹo cel + next_pass viền grow)
 var _slot_mesh: PlaneMesh
 var _slot_material: StandardMaterial3D
@@ -82,6 +83,7 @@ func start(level_index: int) -> void:
 	_clear_children(_grid_root)
 	_block_views.clear()
 	_tray_views.clear()
+	_slot_busy_until.clear()
 
 	for b in level.blocks:
 		var view := block_scene.instantiate() as BlockView
@@ -140,7 +142,6 @@ func tap_block(id: int) -> Dictionary:
 func _unhandled_input(event: InputEvent) -> void:
 	if main_menu.visible or settings_panel.visible or result_panel.visible:
 		return
-	# Trên điện thoại/web, chạm được Godot giả lập thành chuột trái.
 	var mb := event as InputEventMouseButton
 	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
 		return
@@ -172,27 +173,40 @@ func _animate_collect(result: Dictionary) -> void:
 	for c in result["route"]:
 		steps.append(layout.cell_to_world(c) + Vector3(0, BlockView.HEIGHT / 2.0, 0))
 	_tray_views.insert(index, view)
-	view.travel(steps)  # trượt theo lộ trình trên lưới, kết thúc tại ô khay `index`
+	var enter_after: int = int(_slot_busy_until.get(index, 0))
+	view.travel(steps, enter_after)
 
-	if matched.is_empty():
-		for i in _tray_views.size():
-			if _tray_views[i] != view:
-				_tray_views[i].slide_to(_tray_pos(i))
-	else:
-		# Cả bộ 3 nổ cùng lúc, khi khối tới khay muộn nhất đã tới nơi.
+	for i in _tray_views.size():
+		if _tray_views[i] != view:
+			_tray_views[i].slide_to(_tray_pos(i))
+
+	if not matched.is_empty():
 		var group: Array[BlockView] = []
+		var group_slots: Array[int] = []
 		var pop_time := 0
 		for id in matched:
 			var v: BlockView = _block_views[id]
 			group.append(v)
+			group_slots.append(_tray_views.find(v))
 			pop_time = maxi(pop_time, v.arrival_msec())
+		var gather_center := Vector3.ZERO
+		var valid_slots := 0
+		for s in group_slots:
+			if s >= 0:
+				gather_center += _tray_pos(s)
+				valid_slots += 1
+		if valid_slots > 0:
+			gather_center /= float(valid_slots)
+		var slot_clear_time := pop_time + int(BlockView.MATCH_TIME * BlockView.POP_CLEAR_RATIO * 1000.0)
+		for s in group_slots:
+			if s >= 0:
+				_slot_busy_until[s] = maxi(int(_slot_busy_until.get(s, 0)), slot_clear_time)
 		for v in group:
 			_tray_views.erase(v)
 			_block_views.erase(v.block_id)
-			v.pop_at(pop_time)
-		var after_pop := pop_time + int(BlockView.MATCH_TIME * 1000.0)
+			v.pop_at(pop_time, gather_center)
 		for i in _tray_views.size():
-			_tray_views[i].slide_to(_tray_pos(i), after_pop)
+			_tray_views[i].slide_to(_tray_pos(i), slot_clear_time)
 
 	_refresh_open()
 	if result["status"] != GameState.Status.PLAYING:
@@ -204,7 +218,7 @@ func _show_result_when_idle(status: GameState.Status) -> void:
 	var for_state := state
 	while true:
 		await get_tree().process_frame
-		if for_state != state:  # người chơi đã bấm Chơi lại trong lúc chờ
+		if for_state != state:
 			return
 		if _all_blocks_idle():
 			break
@@ -278,12 +292,10 @@ func _build_materials() -> void:
 	_slot_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_slot_material.roughness = 1.0
 
-
 func _open_settings() -> void:
 	if result_panel.visible or main_menu.visible:
 		return
 	settings_panel.open()
-
 
 func _open_main_menu() -> void:
 	result_panel.close()
@@ -291,17 +303,14 @@ func _open_main_menu() -> void:
 	hud.hide()
 	main_menu.open(current_level, LevelCatalog.count())
 
-
 func _on_menu_play(level_index: int) -> void:
 	main_menu.close()
 	hud.show()
 	start(level_index)
 
-
 func _show_error(message: String) -> void:
 	hud.set_title(message)
 	push_error(message)
-
 
 func _clear_children(node: Node) -> void:
 	for child in node.get_children():
