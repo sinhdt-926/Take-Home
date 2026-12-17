@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Plump rounded jelly body outline -->
+  <rect x="18" y="22" width="92" height="88" rx="28" fill="#6B2335" stroke="#6B2335" stroke-width="14"/>
+  <!-- 2.5D bottom bevel -->
+  <rect x="20" y="24" width="88" height="84" rx="26" fill="#3B84C4"/>
+  <!-- Blueberry jelly top face -->
+  <rect x="20" y="24" width="88" height="74" rx="25" fill="#70BDF7"/>
+  <!-- Glossy jelly highlight -->
+  <ellipse cx="44" cy="39" rx="13" ry="6" transform="rotate(-14 44 39)" fill="#C6E9FF" opacity="0.8"/>
+  <!-- Dizzy X eyes -->
+  <path d="M40 56 L52 68 M52 56 L40 68" fill="none" stroke="#6B2335" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M76 56 L88 68 M88 56 L76 68" fill="none" stroke="#6B2335" stroke-width="6.5" stroke-linecap="round"/>
+  <!-- Wobbly sad mouth -->
+  <path d="M50 84 Q57 76 64 82 Q71 88 78 80" fill="none" stroke="#6B2335" stroke-width="6.5" stroke-linecap="round"/>
+  <!-- Cute sweat drop -->
+  <path d="M104 34 Q114 48 104 54 Q94 48 104 34 Z" fill="#C6E9FF" stroke="#6B2335" stroke-width="5" stroke-linejoin="round"/>
+</svg>

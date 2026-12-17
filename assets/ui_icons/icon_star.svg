@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <clipPath id="star-clip">
+      <path d="M64 14 L79 44 L112 49 L88 72 L94 106 L64 90 L34 106 L40 72 L16 49 L49 44 Z"/>
+    </clipPath>
+  </defs>
+  <!-- Chunky berry-brown outline -->
+  <path d="M64 14 L79 44 L112 49 L88 72 L94 106 L64 90 L34 106 L40 72 L16 49 L49 44 Z"
+        fill="#6B2335" stroke="#6B2335" stroke-width="18" stroke-linejoin="round" stroke-linecap="round"/>
+  <!-- 2.5D warm amber bottom bevel -->
+  <path d="M64 14 L79 44 L112 49 L88 72 L94 106 L64 90 L34 106 L40 72 L16 49 L49 44 Z"
+        fill="#E0931B" stroke="#E0931B" stroke-width="4" stroke-linejoin="round"/>
+  <!-- Golden top face shifted up -->
+  <g clip-path="url(#star-clip)">
+    <path d="M64 6 L79 36 L112 41 L88 64 L94 98 L64 82 L34 98 L40 64 L16 41 L49 36 Z"
+          fill="#FFD34E" stroke="#FFD34E" stroke-width="4" stroke-linejoin="round"/>
+    <!-- Cozy diagonal shine -->
+    <path d="M30 82 L76 18 L92 26 L46 90 Z" fill="#FFF6BF" opacity="0.6"/>
+  </g>
+</svg>

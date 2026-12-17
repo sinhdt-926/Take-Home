@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- Outer berry-brown silhouette -->
+  <path d="M46 88 V32 L102 20 V78" fill="none" stroke="#6B2335" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="34" cy="92" rx="18" ry="15" fill="#6B2335" stroke="#6B2335" stroke-width="14"/>
+  <ellipse cx="90" cy="80" rx="18" ry="15" fill="#6B2335" stroke="#6B2335" stroke-width="14"/>
+  <!-- Muted 2.5D bevel -->
+  <path d="M46 90 V36 L102 24 V80" fill="none" stroke="#B699A2" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="34" cy="94" rx="17" ry="13" fill="#B699A2"/>
+  <ellipse cx="90" cy="82" rx="17" ry="13" fill="#B699A2"/>
+  <!-- Muted top face -->
+  <path d="M46 86 V31 L102 19 V76" fill="none" stroke="#DDD0D5" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <ellipse cx="34" cy="89" rx="16" ry="12" fill="#DDD0D5"/>
+  <ellipse cx="90" cy="77" rx="16" ry="12" fill="#DDD0D5"/>
+  <!-- Chunky coral-red slash -->
+  <path d="M22 24 L106 106" fill="none" stroke="#6B2335" stroke-width="24" stroke-linecap="round"/>
+  <path d="M22 24 L106 106" fill="none" stroke="#F75F66" stroke-width="11" stroke-linecap="round"/>
+</svg>

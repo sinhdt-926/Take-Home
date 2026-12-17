@@ -1,0 +1,192 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://scenes/ui/ui_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://view/ui/result_panel.gd" id="2_panel"]
+[ext_resource type="Script" path="res://view/ui/tactile_button.gd" id="3_tactile"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_star.svg" id="4_star"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_jelly_happy.svg" id="5_happy"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_jelly_sad.svg" id="6_sad"]
+
+[node name="ResultPanel" type="Control"]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_panel")
+
+[node name="Dim" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.227, 0.114, 0.165, 0.55)
+
+[node name="ConfettiLayer" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Center" type="CenterContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Card" type="PanelContainer" parent="Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(560, 0)
+layout_mode = 2
+theme_type_variation = &"ModalCard"
+
+[node name="VBox" type="VBoxContainer" parent="Center/Card"]
+layout_mode = 2
+theme_override_constants/separation = 20
+
+[node name="HeaderRibbon" type="PanelContainer" parent="Center/Card/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"RibbonWin"
+
+[node name="TitleLabel" type="Label" parent="Center/Card/VBox/HeaderRibbon"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"CardTitle"
+text = "LEVEL CLEAR!"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="WinDecor" type="PanelContainer" parent="Center/Card/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"InnerWell"
+
+[node name="WinVBox" type="VBoxContainer" parent="Center/Card/VBox/WinDecor"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="StarsRow" type="HBoxContainer" parent="Center/Card/VBox/WinDecor/WinVBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 14
+
+[node name="Star1" type="TextureRect" parent="Center/Card/VBox/WinDecor/WinVBox/StarsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(76, 76)
+layout_mode = 2
+size_flags_vertical = 8
+texture = ExtResource("4_star")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Star2" type="TextureRect" parent="Center/Card/VBox/WinDecor/WinVBox/StarsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(102, 102)
+layout_mode = 2
+size_flags_vertical = 0
+texture = ExtResource("4_star")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Star3" type="TextureRect" parent="Center/Card/VBox/WinDecor/WinVBox/StarsRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(76, 76)
+layout_mode = 2
+size_flags_vertical = 8
+texture = ExtResource("4_star")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="HappyJelly" type="TextureRect" parent="Center/Card/VBox/WinDecor/WinVBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(92, 92)
+layout_mode = 2
+size_flags_horizontal = 4
+texture = ExtResource("5_happy")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="LoseDecor" type="PanelContainer" parent="Center/Card/VBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_type_variation = &"InnerWell"
+
+[node name="SadJelly" type="TextureRect" parent="Center/Card/VBox/LoseDecor"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(126, 126)
+layout_mode = 2
+size_flags_horizontal = 4
+texture = ExtResource("6_sad")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MessageLabel" type="Label" parent="Center/Card/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 56)
+layout_mode = 2
+theme_type_variation = &"CardBody"
+text = "All candies cleared!"
+horizontal_alignment = 1
+vertical_alignment = 1
+autowrap_mode = 3
+
+[node name="NextButton" type="Button" parent="Center/Card/VBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+theme_type_variation = &"GreenButton"
+text = "NEXT LEVEL"
+script = ExtResource("3_tactile")
+
+[node name="WinSecondaryRow" type="HBoxContainer" parent="Center/Card/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="RetrySmallButton" type="Button" parent="Center/Card/VBox/WinSecondaryRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"BlueButton"
+text = "RETRY"
+script = ExtResource("3_tactile")
+
+[node name="WinMenuButton" type="Button" parent="Center/Card/VBox/WinSecondaryRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+size_flags_horizontal = 3
+text = "MENU"
+script = ExtResource("3_tactile")
+
+[node name="RetryPrimaryButton" type="Button" parent="Center/Card/VBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 88)
+layout_mode = 2
+theme_type_variation = &"CoralButton"
+text = "RETRY"
+script = ExtResource("3_tactile")
+
+[node name="LoseMenuButton" type="Button" parent="Center/Card/VBox"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 72)
+layout_mode = 2
+text = "MENU"
+script = ExtResource("3_tactile")

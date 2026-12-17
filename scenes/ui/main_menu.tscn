@@ -1,0 +1,139 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://scenes/ui/ui_theme.tres" id="1_theme"]
+[ext_resource type="Script" path="res://view/ui/main_menu.gd" id="2_menu"]
+[ext_resource type="Script" path="res://view/ui/tactile_button.gd" id="3_tactile"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_jelly_happy.svg" id="4_jelly"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_star.svg" id="5_star"]
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme = ExtResource("1_theme")
+script = ExtResource("2_menu")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.969, 0.851, 0.89, 0.94)
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 44
+theme_override_constants/margin_top = 110
+theme_override_constants/margin_right = 44
+theme_override_constants/margin_bottom = 120
+
+[node name="Layout" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 28
+
+[node name="TopSpacer" type="Control" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.5
+
+[node name="EmblemRow" type="HBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 18
+
+[node name="LeftStar" type="TextureRect" parent="Margin/Layout/EmblemRow"]
+custom_minimum_size = Vector2(68, 68)
+layout_mode = 2
+size_flags_vertical = 8
+texture = ExtResource("5_star")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="MascotIcon" type="TextureRect" parent="Margin/Layout/EmblemRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 150)
+layout_mode = 2
+size_flags_vertical = 4
+texture = ExtResource("4_jelly")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="RightStar" type="TextureRect" parent="Margin/Layout/EmblemRow"]
+custom_minimum_size = Vector2(68, 68)
+layout_mode = 2
+size_flags_vertical = 8
+texture = ExtResource("5_star")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="TitleBox" type="VBoxContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="TitleLabel" type="Label" parent="Margin/Layout/TitleBox"]
+layout_mode = 2
+theme_type_variation = &"GameLogo"
+text = "CANDY MATCH"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="SubtitlePill" type="PanelContainer" parent="Margin/Layout/TitleBox"]
+layout_mode = 2
+size_flags_horizontal = 4
+theme_type_variation = &"LevelPill"
+
+[node name="SubtitleLabel" type="Label" parent="Margin/Layout/TitleBox/SubtitlePill"]
+layout_mode = 2
+theme_type_variation = &"CardBody"
+text = "SORT & MATCH 3!"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="MidSpacer" type="Control" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="LevelCard" type="PanelContainer" parent="Margin/Layout"]
+layout_mode = 2
+theme_type_variation = &"ModalCard"
+
+[node name="CardVBox" type="VBoxContainer" parent="Margin/Layout/LevelCard"]
+layout_mode = 2
+theme_override_constants/separation = 18
+
+[node name="SelectLabel" type="Label" parent="Margin/Layout/LevelCard/CardVBox"]
+layout_mode = 2
+theme_type_variation = &"CardBody"
+text = "SELECT LEVEL"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="LevelRow" type="HBoxContainer" parent="Margin/Layout/LevelCard/CardVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 14
+
+[node name="PlayButton" type="Button" parent="Margin/Layout"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 102)
+layout_mode = 2
+theme_type_variation = &"GreenButton"
+theme_override_font_sizes/font_size = 38
+text = "PLAY"
+script = ExtResource("3_tactile")
+
+[node name="BottomSpacer" type="Control" parent="Margin/Layout"]
+layout_mode = 2
+size_flags_vertical = 3
+size_flags_stretch_ratio = 0.4
