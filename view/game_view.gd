@@ -1,0 +1,281 @@
+extends Node3D
+## Script gốc của scenes/main.tscn: dựng màn từ LevelData, nhận chạm, chạy animation.
+## Luật chơi nằm hết trong GameState; ở đây chỉ hiển thị kết quả tap().
+
+const CAMERA_DISTANCE := 20.0
+const RESULT_PADDING := 0.3  # nghỉ thêm sau animation cuối rồi mới hiện Thắng/Thua
+const TILE_SIZE := 0.94  # ô lưới nhỏ hơn 1 ô một chút -> khe hở thành đường kẻ lưới
+const CURB_HEIGHT := 0.3  # vật cản: bệ thấp, đủ 1 ô để các ô liền nhau ghép thành dải lề đường
+const PALETTE := {
+	"red": Color("#e74c3c"),
+	"blue": Color("#3498db"),
+	"green": Color("#2ecc71"),
+	"yellow": Color("#f1c40f"),
+	"purple": Color("#9b59b6"),
+	"orange": Color("#e67e22"),
+	"pink": Color("#ff6fa9"),
+	"cyan": Color("#22d3ee"),
+}
+
+var state: GameState
+var layout: BoardLayout
+var current_level: int = 0
+
+var _block_views: Dictionary = {}  # id -> BlockView
+var _tray_views: Array[BlockView] = []  # cùng thứ tự với state.holder.items()
+var _materials: Dictionary = {}  # color -> [open, closed]
+var _slot_mesh: PlaneMesh
+var _slot_material: StandardMaterial3D
+var _tile_mesh: PlaneMesh
+var _tile_material: StandardMaterial3D
+var _road_material: StandardMaterial3D
+var _curb_mesh: BoxMesh
+var _curb_material: StandardMaterial3D
+var _grid_root: Node3D
+
+@onready var camera: Camera3D = $Camera3D
+@onready var floor_mesh: MeshInstance3D = $Floor
+@onready var board_root: Node3D = %Board
+@onready var tray_root: Node3D = %Tray
+@onready var level_label: Label = %LevelLabel
+@onready var restart_button: Button = %RestartButton
+@onready var result_panel: PanelContainer = %ResultPanel
+@onready var result_label: Label = %ResultLabel
+@onready var next_button: Button = %NextButton
+@onready var retry_button: Button = %RetryButton
+
+
+func _ready() -> void:
+	_build_materials()
+	_grid_root = Node3D.new()
+	_grid_root.name = "Grid"
+	add_child(_grid_root)
+	restart_button.pressed.connect(func() -> void: start(current_level))
+	retry_button.pressed.connect(func() -> void: start(current_level))
+	next_button.pressed.connect(func() -> void: start((current_level + 1) % LevelCatalog.count()))
+	get_viewport().size_changed.connect(_fit_camera)
+	start(0)
+
+
+func start(level_index: int) -> void:
+	var level := LevelCatalog.load_index(level_index)
+	if level == null:
+		_show_error("Không tải được màn %d" % (level_index + 1))
+		return
+	var errors := level.validate()
+	if not errors.is_empty():
+		_show_error("Màn %d lỗi: %s" % [level_index + 1, errors[0]])
+		push_error("Level %d invalid: %s" % [level_index + 1, ", ".join(errors)])
+		return
+
+	current_level = level_index
+	state = GameState.new(level)
+	layout = BoardLayout.new(level.width, level.height, level.tray_cells)
+	_clear_children(board_root)
+	_clear_children(tray_root)
+	_clear_children(_grid_root)
+	_block_views.clear()
+	_tray_views.clear()
+
+	for b in level.blocks:
+		var view := BlockView.new()
+		board_root.add_child(view)
+		var mats: Array = _materials[b.color]
+		view.setup(b.id, mats[0], mats[1])
+		view.position = layout.cell_to_world(b.cell) + Vector3(0, BlockView.HEIGHT / 2.0, 0)
+		_block_views[b.id] = view
+
+	# Vẽ đúng lưới của màn: ô bãi sáng, ô làn màu đường, "#" là bệ lề đường, ô "K" là khay (bên dưới).
+	# Ô "." ở hai đầu hàng khay không vẽ gì.
+	for c in level.obstacles:
+		var curb := MeshInstance3D.new()
+		curb.mesh = _curb_mesh
+		curb.material_override = _curb_material
+		curb.position = layout.cell_to_world(c) + Vector3(0, CURB_HEIGHT / 2.0, 0)
+		_grid_root.add_child(curb)
+	for y in level.tray_row:
+		for x in level.width:
+			var c := Vector2i(x, y)
+			if state.board.is_obstacle(c):
+				continue
+			var tile := MeshInstance3D.new()
+			tile.mesh = _tile_mesh
+			tile.material_override = _road_material if y == level.lane_row else _tile_material
+			tile.position = layout.cell_to_world(c) + Vector3(0, 0.005, 0)
+			_grid_root.add_child(tile)
+
+	for i in level.holder_capacity:
+		var slot := MeshInstance3D.new()
+		slot.mesh = _slot_mesh
+		slot.material_override = _slot_material
+		slot.position = layout.tray_slot_pos(i) + Vector3(0, 0.01, 0)
+		tray_root.add_child(slot)
+
+	level_label.text = "Màn %d · %s" % [level_index + 1, level.name]
+	result_panel.hide()
+	_refresh_open()
+	_fit_camera()
+
+
+## Điểm vào cho cả input lẫn script kiểm thử.
+func tap_block(id: int) -> Dictionary:
+	if state == null:
+		return {"type": "ignored"}
+	var result := state.tap(id)
+	match result["type"]:
+		"blocked":
+			_block_views[id].play_shake()
+		"collect":
+			_animate_collect(result)
+	return result
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Trên điện thoại/web, chạm được Godot giả lập thành chuột trái.
+	var mb := event as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+		return
+	var cell := _screen_to_cell(mb.position)
+	if cell.x < 0:
+		return
+	var id := state.board.block_at(cell)
+	if id >= 0:
+		tap_block(id)
+		get_viewport().set_input_as_handled()
+
+
+func _screen_to_cell(screen_pos: Vector2) -> Vector2i:
+	if layout == null:
+		return Vector2i(-1, -1)
+	var origin := camera.project_ray_origin(screen_pos)
+	var dir := camera.project_ray_normal(screen_pos)
+	var hit: Variant = Plane(Vector3.UP, BlockView.HEIGHT / 2.0).intersects_ray(origin, dir)
+	if hit == null:
+		return Vector2i(-1, -1)
+	return layout.world_to_cell(hit)
+
+
+func _animate_collect(result: Dictionary) -> void:
+	var view: BlockView = _block_views[result["block"]]
+	var index: int = result["holder_index"]
+	var matched: Array = result["matched"]
+	var steps: Array[Vector3] = []
+	for c in result["route"]:
+		steps.append(layout.cell_to_world(c) + Vector3(0, BlockView.HEIGHT / 2.0, 0))
+	_tray_views.insert(index, view)
+	view.travel(steps)  # lăn từng ô theo lộ trình trên lưới, kết thúc tại ô khay `index`
+
+	if matched.is_empty():
+		for i in _tray_views.size():
+			if _tray_views[i] != view:
+				_tray_views[i].slide_to(_tray_pos(i))
+	else:
+		# Cả bộ 3 nổ cùng lúc, khi khối tới khay muộn nhất đã tới nơi.
+		var group: Array[BlockView] = []
+		var pop_time := 0
+		for id in matched:
+			var v: BlockView = _block_views[id]
+			group.append(v)
+			pop_time = maxi(pop_time, v.arrival_msec())
+		for v in group:
+			_tray_views.erase(v)
+			_block_views.erase(v.block_id)
+			v.pop_at(pop_time)
+		var after_pop := pop_time + int(BlockView.MATCH_TIME * 1000.0)
+		for i in _tray_views.size():
+			_tray_views[i].slide_to(_tray_pos(i), after_pop)
+
+	_refresh_open()
+	if result["status"] != GameState.Status.PLAYING:
+		_show_result_when_idle(result["status"])
+
+
+## Đợi mọi khối dừng hẳn (lăn xong, dồn chỗ xong, nổ xong) rồi mới hiện Thắng/Thua.
+func _show_result_when_idle(status: GameState.Status) -> void:
+	var for_state := state
+	while true:
+		await get_tree().process_frame
+		if for_state != state:  # người chơi đã bấm Chơi lại trong lúc chờ
+			return
+		if _all_blocks_idle():
+			break
+	await get_tree().create_timer(RESULT_PADDING).timeout
+	if for_state != state:
+		return
+	var won := status == GameState.Status.WON
+	result_label.text = "Thắng!" if won else "Hết chỗ trong khay!"
+	next_button.visible = won
+	var is_last := current_level == LevelCatalog.count() - 1
+	next_button.text = "Chơi lại từ đầu" if is_last else "Màn tiếp"
+	result_panel.show()
+
+
+func _all_blocks_idle() -> bool:
+	for child in board_root.get_children():
+		var v := child as BlockView
+		if v != null and not v.is_queued_for_deletion() and not v.is_idle():
+			return false
+	return true
+
+
+func _tray_pos(i: int) -> Vector3:
+	return layout.tray_slot_pos(i) + Vector3(0, BlockView.HEIGHT / 2.0, 0)
+
+
+func _refresh_open() -> void:
+	for id in state.board.remaining():
+		_block_views[id].set_open(state.board.is_open(id))
+
+
+func _fit_camera() -> void:
+	if layout == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var pitch := deg_to_rad(BoardLayout.CAMERA_PITCH_DEG)
+	camera.keep_aspect = Camera3D.KEEP_WIDTH
+	camera.size = layout.camera_size(vp.y / vp.x)
+	camera.rotation_degrees = Vector3(-BoardLayout.CAMERA_PITCH_DEG, 0, 0)
+	camera.position = layout.focus_point() + Vector3(0, sin(pitch), cos(pitch)) * CAMERA_DISTANCE
+	(floor_mesh.mesh as PlaneMesh).size = layout.floor_size()
+	floor_mesh.position = Vector3(layout.focus_point().x, 0, layout.focus_point().z)
+
+
+func _build_materials() -> void:
+	for color_name in PALETTE:
+		var base: Color = PALETTE[color_name]
+		var open := StandardMaterial3D.new()
+		open.albedo_color = base
+		open.roughness = 0.6
+		var closed := StandardMaterial3D.new()
+		closed.albedo_color = base.darkened(0.45)
+		closed.roughness = 0.9
+		_materials[color_name] = [open, closed]
+	_tile_mesh = PlaneMesh.new()
+	_tile_mesh.size = Vector2(TILE_SIZE, TILE_SIZE)
+	_tile_material = StandardMaterial3D.new()
+	_tile_material.albedo_color = Color("#a3a9b2")
+	_tile_material.roughness = 1.0
+	_road_material = StandardMaterial3D.new()
+	_road_material.albedo_color = Color("#6b717a")
+	_road_material.roughness = 1.0
+	_curb_mesh = BoxMesh.new()
+	_curb_mesh.size = Vector3(1.0, CURB_HEIGHT, 1.0)
+	_curb_material = StandardMaterial3D.new()
+	_curb_material.albedo_color = Color("#d9c9ae")
+	_curb_material.roughness = 0.9
+	_slot_mesh = PlaneMesh.new()
+	_slot_mesh.size = Vector2(0.95, 0.95)
+	_slot_material = StandardMaterial3D.new()
+	_slot_material.albedo_color = Color(1, 1, 1, 0.35)
+	_slot_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_slot_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+
+
+func _show_error(message: String) -> void:
+	level_label.text = message
+	push_error(message)
+
+
+func _clear_children(node: Node) -> void:
+	for child in node.get_children():
+		child.queue_free()
