@@ -1,150 +1,351 @@
 class_name BlockView
-extends MeshInstance3D
-## Hiển thị một khối (xe). Không chứa luật chơi; chỉ nhận lệnh animation từ GameView.
+extends Node3D
+## Hiển thị một viên kẹo khối hộp bo tròn (scenes/jelly_block.tscn). Không chứa luật chơi; chỉ nhận lệnh từ GameView.
 ##
-## Quy tắc chuyển động: khối CHỈ lăn từng ô một theo lộ trình trên lưới của màn (RoutePlanner), hoặc
-## trượt dọc hàng khay. Không bay, không đi chéo.
-## Một lộ trình đang lăn KHÔNG BAO GIỜ bị lệnh khác cắt ngang: lệnh dồn chỗ / nổ đến trong lúc
-## đang lăn sẽ được giữ lại và chạy khi khối tới ô khay.
+## Cấu trúc gọn 1 lớp: Mesh (RoundedBoxMesh + chất liệu kẹo cel & next_pass viền nâu + đổ bóng 3D thật),
+## Face nằm trên mặt trên, và Zzz khi ngủ. Body đặt gốc ở đáy nên mọi biến dạng nhún/nghiêng đều bám sát sàn.
 
-const SIZE := Vector3(0.9, 0.9, 0.9)  # khối lập phương để lăn được
-const HEIGHT := 0.9
-const ROLL_PIVOT := 0.5  # nửa ô: trục lăn nằm ở mép đáy, mỗi nhịp lăn đúng 1 ô
-const STEP_TIME := 0.1  # thời gian lăn qua 1 ô
-const SHIFT_TIME := 0.15  # trượt dọc hàng khay khi dồn chỗ
-const MATCH_TIME := 0.23
+enum Mode { BOARD, TRAVEL, TRAY, POP }
 
-static var _shared_mesh: BoxMesh
+const HEIGHT := 0.88
+const MATCH_TIME := 0.4  # phồng lên rồi biến mất khi nổ
+const POP_GROW := 0.35
+const SHAKE_TIME := 0.35
+const ESTIMATE_DT := 1.0 / 120.0
+
+@export_group("Trượt")
+@export var max_speed := 9.0  ## ô/giây
+@export var corner_speed := 3.5
+@export var acceleration := 38.0
+@export var deceleration := 42.0
+@export var min_speed := 0.8
+
+@export_group("Khay")
+@export var tray_stiffness := 140.0
+@export var tray_damping := 16.0
+
+@export_group("Nhún")
+@export_range(0.0, 2.0, 0.05) var wobble := 1.0
+@export var stretch_amount := 0.18
+@export var skid_kick := 0.6
+@export var lean_kick := 1.0
+@export var twist_kick := 1.2
+@export var start_squash := 3.5
+@export var land_squash := 3.8
+
+@export_group("Sống động")
+@export var idle_jiggle := 0.032  ## nhún thở dẻo khi đứng yên
+@export var idle_period := 2.4
+@export var sleep_sink := 0.04  ## khối ngủ xẹp thấp xuống nhẹ
+@export var breath_depth := 0.04  ## khối ngủ thở êm
+@export var breath_period := 2.2
+@export var wake_hop := 2.6  ## bật vui lên khi được đánh thức
+@export var gravity := 30.0
+@export var zzz_period := 2.4
 
 var block_id: int = -1
+
+var _mode: Mode = Mode.BOARD
+var _open := true
 var _open_material: Material
 var _closed_material: Material
-var _tween: Tween
 
-var _traveling: bool = false
-var _arrive_msec: int = 0
-var _has_pending_slide: bool = false
-var _slide_target: Vector3
-var _slide_not_before_msec: int = 0
-var _pop_at_msec: int = -1
+var _path: PackedVector3Array = []
+var _seg := 0
+var _s := 0.0
+var _v := 0.0
+var _dir := Vector3.BACK
+var _arrive_msec := 0
+
+var _tray_target := Vector3.ZERO
+var _tray_vel := Vector3.ZERO
+var _has_pending_slide := false
+var _slide_target := Vector3.ZERO
+var _slide_not_before_msec := 0
+var _pop_at_msec := -1
+var _pop_t := 0.0
+var _shake_t := 0.0
+
+var _squash := 0.0
+var _squash_vel := 0.0
+var _lean := Vector3.ZERO
+var _lean_vel := Vector3.ZERO
+var _twist := 0.0
+var _twist_vel := 0.0
+var _skid := Vector3.ZERO
+var _skid_vel := Vector3.ZERO
+var _hop_y := 0.0
+var _hop_vel := 0.0
+
+var _time := 0.0
+var _phase := randf() * TAU
+var _sleep_w := 0.0
+
+@onready var body: Node3D = $Body
+@onready var mesh: MeshInstance3D = $Body/Mesh
+@onready var face: JellyFace = $Body/Face
+@onready var zzz: Node3D = $Zzz
+@onready var _body_rest: Vector3 = body.position
 
 
 static func now_msec() -> int:
 	return Time.get_ticks_msec()
 
 
-func setup(id: int, open_material: Material, closed_material: Material) -> void:
-	if _shared_mesh == null:
-		_shared_mesh = BoxMesh.new()
-		_shared_mesh.size = SIZE
-	mesh = _shared_mesh
+func setup(id: int, open_material: Material, closed_material: Material, tint := Color("#ff5d73")) -> void:
 	block_id = id
 	_open_material = open_material
 	_closed_material = closed_material
+	face.set_tint(tint)
 	set_open(true)
 
 
-## Khối chưa thoáng hiện tối màu hơn.
 func set_open(open: bool) -> void:
-	material_override = _open_material if open else _closed_material
+	var waking := open and not _open and _mode == Mode.BOARD
+	_open = open
+	mesh.material_override = _open_material if open else _closed_material
+	face.set_expr(JellyFace.Expr.IDLE if open else JellyFace.Expr.SLEEP)
+	if waking:
+		_wake()
 
 
-## Lăn lần lượt qua từng ô trong `steps` (toạ độ tâm khối của mỗi ô trên lộ trình, ô cuối là ô khay).
+func _wake() -> void:
+	_hop_vel = wake_hop * wobble
+	_squash_vel -= 3.0 * wobble
+
+
 func travel(steps: Array[Vector3]) -> void:
 	set_open(true)
-	_traveling = true
-	_arrive_msec = now_msec() + int(steps.size() * STEP_TIME * 1000.0)
-	var tw := _restart_tween()
-	var pos := position
-	var rot_now := basis.orthonormalized()
-	for next in steps:
-		var dir := Vector3(next.x - pos.x, 0, next.z - pos.z).normalized()
-		var axis := Vector3.UP.cross(dir)  # lật mặt trên về phía hướng đi
-		var pivot := pos + dir * ROLL_PIVOT + Vector3.DOWN * ROLL_PIVOT
-		var from_pos := pos
-		var from_rot := rot_now
-		tw.tween_method(
-			func(t: float) -> void:
-				var r := Basis(axis, t * PI / 2.0)
-				position = pivot + r * (from_pos - pivot)
-				basis = r * from_rot,
-			0.0, 1.0, STEP_TIME
-		).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		pos = Vector3(next.x, from_pos.y, next.z)
-		rot_now = Basis(axis, PI / 2.0) * from_rot
-	tw.finished.connect(_on_travel_finished)
+	_path = _corners(position, steps)
+	if _path.size() < 2:
+		_arrive()
+		return
+	_mode = Mode.TRAVEL
+	_seg = 0
+	_s = 0.0
+	_v = 0.0
+	_dir = (_path[1] - _path[0]).normalized()
+	_arrive_msec = now_msec() + int(_estimate_duration() * 1000.0)
+	_squash_vel -= start_squash * wobble
 
 
-## Thời điểm (ms) khối tới ô khay; nếu không lăn thì là bây giờ.
 func arrival_msec() -> int:
-	return _arrive_msec if _traveling else now_msec()
+	return _arrive_msec if _mode == Mode.TRAVEL else now_msec()
 
 
-## Trượt dọc hàng khay tới `target`, không sớm hơn `not_before_msec`.
-## Nếu đang lăn: giữ lại, chạy khi tới khay. Gọi lại nhiều lần thì chỉ giữ đích mới nhất.
 func slide_to(target: Vector3, not_before_msec: int = 0) -> void:
 	if _pop_at_msec >= 0:
-		return  # sắp nổ, không dồn chỗ nữa
+		return
 	var keep_wait := _slide_not_before_msec if _slide_not_before_msec > now_msec() else 0
 	_has_pending_slide = true
 	_slide_target = target
 	_slide_not_before_msec = maxi(not_before_msec, keep_wait)
-	if not _traveling:
-		_run_pending()
 
 
-## Phồng lên rồi biến mất tại thời điểm `at_msec` (đồng bộ cả bộ 3). Đang lăn thì nổ sau khi tới khay.
 func pop_at(at_msec: int) -> void:
 	_pop_at_msec = at_msec
 	_has_pending_slide = false
-	if not _traveling:
-		_run_pending()
 
 
-## Lắc ngang khi khối bị chặn (chỉ khi đang đứng yên).
 func play_shake() -> void:
 	if not is_idle():
 		return
-	var base := position
-	var tw := _restart_tween()
-	for dx in [0.08, -0.08, 0.08, 0.0]:
-		tw.tween_property(self, "position", base + Vector3(dx, 0, 0), 0.03)
+	_shake_t = SHAKE_TIME
 
 
 func is_idle() -> bool:
-	return not _traveling and not _has_pending_slide and _pop_at_msec < 0 \
-		and (_tween == null or not _tween.is_running())
+	if _mode == Mode.TRAVEL or _mode == Mode.POP or _has_pending_slide or _pop_at_msec >= 0:
+		return false
+	if _shake_t > 0.0 or _hop_y > 0.0 or _hop_vel != 0.0:
+		return false
+	if _mode == Mode.TRAY:
+		return _tray_vel.length() < 0.05 and position.distance_to(_tray_target) < 0.01
+	return true
 
 
-func _on_travel_finished() -> void:
-	_traveling = false
-	_run_pending()
+func _process(delta: float) -> void:
+	match _mode:
+		Mode.TRAVEL:
+			_step_travel(delta)
+		Mode.TRAY:
+			_step_tray(delta)
+		Mode.POP:
+			_pop_t += delta
+			if _pop_t >= MATCH_TIME:
+				queue_free()
+	_step_springs(delta)
+	_apply_body()
 
 
-func _run_pending() -> void:
-	if _pop_at_msec >= 0:
-		var tw := _restart_tween()
-		_wait_until(tw, _pop_at_msec)
-		tw.tween_property(self, "scale", Vector3.ONE * 1.2, MATCH_TIME * 0.35)
-		tw.tween_property(self, "scale", Vector3.ZERO, MATCH_TIME * 0.65).set_ease(Tween.EASE_IN)
-		tw.tween_callback(queue_free)
+func _step_travel(delta: float) -> void:
+	var a := _path[_seg]
+	var b := _path[_seg + 1]
+	var length := a.distance_to(b)
+	var last := _seg == _path.size() - 2
+	_v = _next_speed(_v, length - _s, last, delta)
+	_s += _v * delta
+	_dir = (b - a).normalized()
+	if _s >= length:
+		if last:
+			position = b
+			_arrive()
+			return
+		var out := (_path[_seg + 2] - b).normalized()
+		_kick_corner(_dir, out)
+		_s -= length
+		_seg += 1
+		_dir = out
+		a = _path[_seg]
+	position = a + _dir * _s
+	face.look = Vector2(_dir.x, -_dir.z)
+
+
+func _step_tray(delta: float) -> void:
+	var now := now_msec()
+	if _pop_at_msec >= 0 and now >= _pop_at_msec:
+		_mode = Mode.POP
+		_pop_t = 0.0
 		return
-	if _has_pending_slide:
+	if _has_pending_slide and now >= _slide_not_before_msec:
 		_has_pending_slide = false
-		var tw := _restart_tween()
-		_wait_until(tw, _slide_not_before_msec)
-		tw.tween_property(self, "position", _slide_target, SHIFT_TIME) \
-			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		_tray_target = _slide_target
+	_tray_vel += (tray_stiffness * (_tray_target - position) - tray_damping * _tray_vel) * delta
+	position += _tray_vel * delta
+	if _tray_vel.length() > 0.6:
+		_dir = _tray_vel.normalized()
+		face.look = Vector2(_dir.x, -_dir.z)
+	else:
+		face.look = Vector2.ZERO
 
 
-func _wait_until(tw: Tween, at_msec: int) -> void:
-	var wait := (at_msec - now_msec()) / 1000.0
-	if wait > 0.0:
-		tw.tween_interval(wait)
+func _arrive() -> void:
+	_mode = Mode.TRAY
+	_tray_target = position
+	_tray_vel = Vector3.ZERO
+	_v = 0.0
+	_squash_vel += land_squash * wobble
+	face.look = Vector2.ZERO
 
 
-func _restart_tween() -> Tween:
-	if _tween != null:
-		_tween.kill()
-	_tween = create_tween()
-	return _tween
+func _kick_corner(dir_in: Vector3, dir_out: Vector3) -> void:
+	var k := wobble * _v
+	var turn := signf(dir_in.cross(dir_out).y)
+	_skid_vel += dir_in * skid_kick * k
+	_lean_vel += dir_in * lean_kick * k
+	_twist_vel += turn * twist_kick * k
+	_squash_vel += 0.6 * k
+
+
+func _next_speed(v: float, remaining: float, last: bool, delta: float) -> float:
+	var v_end := 0.0 if last else corner_speed
+	var v_allow := sqrt(v_end * v_end + 2.0 * deceleration * maxf(0.0, remaining))
+	return maxf(min_speed, minf(minf(v + acceleration * delta, max_speed), v_allow))
+
+
+func _estimate_duration() -> float:
+	var t := 0.0
+	var v := 0.0
+	var seg := 0
+	var s := 0.0
+	while seg < _path.size() - 1 and t < 30.0:
+		var length := _path[seg].distance_to(_path[seg + 1])
+		var last := seg == _path.size() - 2
+		v = _next_speed(v, length - s, last, ESTIMATE_DT)
+		s += v * ESTIMATE_DT
+		t += ESTIMATE_DT
+		if s >= length:
+			if last:
+				break
+			s -= length
+			seg += 1
+	return t
+
+
+static func _corners(start: Vector3, steps: Array[Vector3]) -> PackedVector3Array:
+	var pts: PackedVector3Array = [start]
+	for p in steps:
+		if not p.is_equal_approx(pts[pts.size() - 1]):
+			pts.append(p)
+	if pts.size() <= 2:
+		return pts
+	var out: PackedVector3Array = [pts[0]]
+	for i in range(1, pts.size() - 1):
+		var d_in := (pts[i] - pts[i - 1]).normalized()
+		var d_out := (pts[i + 1] - pts[i]).normalized()
+		if not d_in.is_equal_approx(d_out):
+			out.append(pts[i])
+	out.append(pts[pts.size() - 1])
+	return out
+
+
+func _step_springs(delta: float) -> void:
+	_squash_vel += (-250.0 * _squash - 8.5 * _squash_vel) * delta
+	_squash = clampf(_squash + _squash_vel * delta, -0.35, 0.35)
+	_lean_vel += (-170.0 * _lean - 11.0 * _lean_vel) * delta
+	_lean += _lean_vel * delta
+	_twist_vel += (-170.0 * _twist - 11.0 * _twist_vel) * delta
+	_twist += _twist_vel * delta
+	_skid_vel += (-120.0 * _skid - 13.0 * _skid_vel) * delta
+	_skid += _skid_vel * delta
+	_shake_t = maxf(0.0, _shake_t - delta)
+	if _hop_y > 0.0 or _hop_vel != 0.0:
+		_hop_vel -= gravity * delta
+		_hop_y += _hop_vel * delta
+		if _hop_y <= 0.0 and _hop_vel < 0.0:
+			_squash_vel += -_hop_vel * 1.35
+			_hop_y = 0.0
+			_hop_vel = 0.0
+	_time += delta
+	_sleep_w = move_toward(_sleep_w, 0.0 if _open else 1.0, delta * 3.0)
+
+
+func _apply_body() -> void:
+	var stretch := 0.0
+	if _mode == Mode.TRAVEL:
+		stretch = stretch_amount * wobble * minf(1.0, _v / max_speed)
+	elif _mode == Mode.TRAY:
+		stretch = minf(0.15, _tray_vel.length() * 0.03) * wobble
+	var pop_scale := 1.0
+	if _mode == Mode.POP:
+		var t := clampf(_pop_t / MATCH_TIME, 0.0, 1.0)
+		pop_scale = 1.0 + 0.35 * t / POP_GROW if t < POP_GROW else 1.35 * (1.0 - (t - POP_GROW) / (1.0 - POP_GROW))
+		pop_scale = maxf(pop_scale, 0.001)
+
+	var orient := Basis(Vector3.UP, atan2(_dir.x, _dir.z))
+	var along := orient * Basis.from_scale(Vector3(1.0 - stretch * 0.6, 1.0 - stretch * 0.3, 1.0 + stretch)) \
+		* orient.inverse()
+	var lean := Basis.IDENTITY
+	if _lean.length() > 0.0001:
+		lean = Basis(Vector3.UP.cross(_lean).normalized(), _lean.length())
+
+	var breath := 0.5 - 0.5 * cos(_time * TAU / breath_period + _phase)
+	var ambient := _sleep_w * (sleep_sink + breath_depth * breath)
+	if _mode == Mode.BOARD or _mode == Mode.TRAY:
+		ambient += (1.0 - _sleep_w) * idle_jiggle * sin(_time * TAU / idle_period + _phase)
+	ambient *= wobble
+
+	var wide := 1.0 + _squash + 0.6 * ambient
+	var squash := Basis.from_scale(Vector3(wide, 1.0 - _squash - ambient, wide) * pop_scale)
+	body.basis = lean * Basis(Vector3.UP, _twist) * along * squash
+
+	var shake_x := 0.0
+	if _shake_t > 0.0:
+		shake_x = sin(_shake_t * 60.0) * 0.08 * (_shake_t / SHAKE_TIME)
+	body.position = _body_rest + _skid + Vector3(shake_x, _hop_y, 0.0)
+
+	face.breath = breath
+	_apply_zzz()
+
+
+func _apply_zzz() -> void:
+	zzz.visible = _sleep_w > 0.5
+	if not zzz.visible:
+		return
+	var labels := zzz.get_children()
+	for i in labels.size():
+		var label := labels[i] as Label3D
+		var t := fposmod(_time / zzz_period + _phase / TAU + float(i) / labels.size(), 1.0)
+		label.position = Vector3(0.08 * t, 0.2 * t, 0.0)
+		var a := smoothstep(0.0, 0.3, t) * (1.0 - smoothstep(0.6, 1.0, t)) * (_sleep_w * 2.0 - 1.0)
+		label.modulate.a = a
+		label.outline_modulate.a = a

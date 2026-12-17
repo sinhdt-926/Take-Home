@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 36" width="256" height="288">
+  <defs>
+    <linearGradient id="iris" x1="0.5" y1="0.1" x2="0.5" y2="1.0">
+      <stop offset="0%" stop-color="#3E1219"/>
+      <stop offset="58%" stop-color="#581C1E"/>
+      <stop offset="100%" stop-color="#9A4929"/>
+    </linearGradient>
+  </defs>
+  <!-- Tròng mắt bầu dục nâu ấm có chuyển sắc ở đáy như ảnh mẫu -->
+  <ellipse cx="16" cy="18" rx="9.5" ry="12.5" fill="url(#iris)"/>
+  <!-- Chấm sáng chính lớn ở góc trên-trái (đồng nhất hướng sáng cho cả 2 mắt) -->
+  <ellipse cx="12.2" cy="12.2" rx="3.4" ry="3.8" transform="rotate(-18 12.2 12.2)" fill="#FFFDF5"/>
+  <!-- Đốm phản quang phụ nhỏ ấm áp ở dưới-phải -->
+  <circle cx="19.5" cy="24.2" r="1.5" fill="#FFD9A8" fill-opacity="0.55"/>
+</svg>

@@ -1,0 +1,104 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://view/block_view.gd" id="1_block"]
+[ext_resource type="Script" path="res://view/jelly_face.gd" id="2_face"]
+[ext_resource type="Script" path="res://view/rounded_box_mesh.gd" id="3_rbox"]
+
+[sub_resource type="PrimitiveMesh" id="RoundedBoxMesh_candy"]
+script = ExtResource("3_rbox")
+size = Vector3(0.88, 0.88, 0.88)
+radius = 0.28
+segments = 16
+
+[sub_resource type="QuadMesh" id="QuadMesh_eye"]
+size = Vector2(0.205, 0.25)
+
+[sub_resource type="QuadMesh" id="QuadMesh_mouth"]
+size = Vector2(0.255, 0.168)
+
+[sub_resource type="QuadMesh" id="QuadMesh_cheek"]
+size = Vector2(0.185, 0.118)
+
+[sub_resource type="QuadMesh" id="QuadMesh_snot"]
+size = Vector2(0.14, 0.168)
+
+[sub_resource type="SystemFont" id="SystemFont_zzz"]
+font_names = PackedStringArray("Fredoka", "Nunito", "Segoe UI", "Roboto", "Arial")
+font_weight = 800
+
+[node name="JellyBlock" type="Node3D"]
+script = ExtResource("1_block")
+
+[node name="Body" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.44, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.44, 0)
+mesh = SubResource("RoundedBoxMesh_candy")
+
+[node name="Face" type="Node3D" parent="Body"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.892, 0.03)
+script = ExtResource("2_face")
+
+[node name="Cheeks" type="Node3D" parent="Body/Face"]
+
+[node name="CheekL" type="MeshInstance3D" parent="Body/Face/Cheeks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, -0.055, 0)
+cast_shadow = 0
+mesh = SubResource("QuadMesh_cheek")
+
+[node name="CheekR" type="MeshInstance3D" parent="Body/Face/Cheeks"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, -0.055, 0)
+cast_shadow = 0
+mesh = SubResource("QuadMesh_cheek")
+
+[node name="EyeL" type="MeshInstance3D" parent="Body/Face"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.15, 0.045, 0.002)
+cast_shadow = 0
+mesh = SubResource("QuadMesh_eye")
+
+[node name="EyeR" type="MeshInstance3D" parent="Body/Face"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.15, 0.045, 0.002)
+cast_shadow = 0
+mesh = SubResource("QuadMesh_eye")
+
+[node name="Mouth" type="MeshInstance3D" parent="Body/Face"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.068, 0.002)
+cast_shadow = 0
+mesh = SubResource("QuadMesh_mouth")
+
+[node name="Snot" type="MeshInstance3D" parent="Body/Face"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.062, -0.072, 0.004)
+cast_shadow = 0
+mesh = SubResource("QuadMesh_snot")
+
+[node name="Zzz" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.34, 0.6, -0.1)
+
+[node name="Z1" type="Label3D" parent="Zzz"]
+pixel_size = 0.0042
+billboard = 1
+double_sided = false
+no_depth_test = true
+render_priority = 4
+outline_render_priority = 3
+modulate = Color(0.42, 0.137, 0.208, 1)
+outline_modulate = Color(1, 0.988, 0.922, 1)
+text = "z"
+font = SubResource("SystemFont_zzz")
+font_size = 72
+outline_size = 20
+
+[node name="Z2" type="Label3D" parent="Zzz"]
+pixel_size = 0.0034
+billboard = 1
+double_sided = false
+no_depth_test = true
+render_priority = 4
+outline_render_priority = 3
+modulate = Color(0.42, 0.137, 0.208, 1)
+outline_modulate = Color(1, 0.988, 0.922, 1)
+text = "z"
+font = SubResource("SystemFont_zzz")
+font_size = 72
+outline_size = 20
