@@ -1,0 +1,17 @@
+{
+  "name": "Mê cung",
+  "colors": { "R": "red", "B": "blue", "G": "green", "Y": "yellow", "P": "purple", "O": "orange", "C": "cyan" },
+  "grid": [
+	"#########",
+	"#GPCYRYP#",
+	"##GCRPO##",
+	"#YCYPOOB#",
+	"###ORB###",
+	"#BBPCBGC#",
+	"###ROP###",
+	"#RGGORGB#",
+	"###CYY###",
+	".........",
+	".KKKKKKK."
+  ]
+}

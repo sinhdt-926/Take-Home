@@ -1,16 +1,17 @@
 {
-  "name": "Lề đường",
-  "colors": { "R": "red", "B": "blue", "G": "green", "Y": "yellow", "P": "purple" },
+  "name": "Bậc thang",
+  "colors": { "R": "red", "B": "blue", "G": "green", "Y": "yellow" },
   "grid": [
 	"#########",
-	"#.......#",
-	"#.#RBG#.#",
-	"#.#GRB#.#",
-	"#.#YPY#.#",
-	"#.#PYP#.#",
-	"#.#BRG#.#",
-	"#.......#",
+	"###YRR###",
+	"##YYBGY##",
+	"#B#BGG#R#",
+	"#BGG#YBB#",
+	"#GBR#RRR#",
+	"#B#GRR#B#",
+	"##YYYGB##",
+	"#RBRRYGB#",
 	".........",
-    ".KKKKKKK."
+	".KKKKKKK."
   ]
 }

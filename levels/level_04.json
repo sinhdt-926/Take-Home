@@ -1,16 +1,17 @@
 {
-  "name": "4",
-  "colors": { "R": "red", "B": "blue", "G": "green", "Y": "yellow", "P": "purple" },
+  "name": "Song cửa",
+  "colors": { "R": "red", "B": "blue", "G": "green", "Y": "yellow", "P": "purple", "O": "orange" },
   "grid": [
 	"#########",
-	"#.......#",
-	"#.#RBG#.#",
-	"#.#GRB#.#",
-	"#.#YPY#.#",
-	"#.#PYP#.#",
-	"#.#BRG#.#",
-	"#.......#",
+	"##YBGBG##",
+	"#OPGGOGB#",
+	"#Y#R#G#B#",
+	"#OYPRBRB#",
+	"##BYPBG##",
+	"#GP#O#OR#",
+	"#YRRBORR#",
+	"##PPGYR##",
 	".........",
-    ".KKKKKKK."
+	".KKKKKKK."
   ]
 }

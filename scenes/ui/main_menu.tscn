@@ -1,10 +1,10 @@
-[gd_scene format=3]
+[gd_scene format=3 uid="uid://navwrkgfq6el"]
 
-[ext_resource type="Theme" path="res://scenes/ui/ui_theme.tres" id="1_theme"]
-[ext_resource type="Script" path="res://view/ui/main_menu.gd" id="2_menu"]
-[ext_resource type="Script" path="res://view/ui/tactile_button.gd" id="3_tactile"]
-[ext_resource type="Texture2D" path="res://assets/main_menu/Main Menu.png" id="4_bg"]
-[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_settings.svg" id="5_settings"]
+[ext_resource type="Theme" uid="uid://u5e8oegksvxe" path="res://scenes/ui/ui_theme.tres" id="1_theme"]
+[ext_resource type="Script" uid="uid://b1cjl5hq8mk0g" path="res://view/ui/main_menu.gd" id="2_menu"]
+[ext_resource type="Script" uid="uid://cmxemj0oilugj" path="res://view/ui/tactile_button.gd" id="3_tactile"]
+[ext_resource type="Texture2D" uid="uid://ev1v1wnld43a" path="res://assets/main_menu/Main Menu.png" id="4_bg"]
+[ext_resource type="Texture2D" uid="uid://c34kcveqmwh7y" path="res://assets/ui_icons/icon_settings.svg" id="5_settings"]
 
 [sub_resource type="StyleBoxFlat" id="PlayPill_normal"]
 content_margin_left = 32.0
@@ -23,25 +23,6 @@ corner_radius_bottom_right = 56
 corner_radius_bottom_left = 56
 shadow_color = Color(0.32, 0.14, 0.06, 0.28)
 shadow_size = 9
-shadow_offset = Vector2(0, 6)
-
-[sub_resource type="StyleBoxFlat" id="PlayPill_hover"]
-content_margin_left = 32.0
-content_margin_top = 8.0
-content_margin_right = 32.0
-content_margin_bottom = 18.0
-bg_color = Color(1, 0.863, 0.345, 1)
-border_width_left = 5
-border_width_top = 5
-border_width_right = 5
-border_width_bottom = 14
-border_color = Color(0.478, 0.227, 0.071, 1)
-corner_radius_top_left = 56
-corner_radius_top_right = 56
-corner_radius_bottom_right = 56
-corner_radius_bottom_left = 56
-shadow_color = Color(0.32, 0.14, 0.06, 0.32)
-shadow_size = 10
 shadow_offset = Vector2(0, 6)
 
 [sub_resource type="StyleBoxFlat" id="PlayPill_pressed"]
@@ -64,6 +45,25 @@ shadow_color = Color(0.32, 0.14, 0.06, 0.16)
 shadow_size = 3
 shadow_offset = Vector2(0, 2)
 
+[sub_resource type="StyleBoxFlat" id="PlayPill_hover"]
+content_margin_left = 32.0
+content_margin_top = 8.0
+content_margin_right = 32.0
+content_margin_bottom = 18.0
+bg_color = Color(1, 0.863, 0.345, 1)
+border_width_left = 5
+border_width_top = 5
+border_width_right = 5
+border_width_bottom = 14
+border_color = Color(0.478, 0.227, 0.071, 1)
+corner_radius_top_left = 56
+corner_radius_top_right = 56
+corner_radius_bottom_right = 56
+corner_radius_bottom_left = 56
+shadow_color = Color(0.32, 0.14, 0.06, 0.32)
+shadow_size = 10
+shadow_offset = Vector2(0, 6)
+
 [sub_resource type="StyleBoxFlat" id="PlayPill_gloss"]
 bg_color = Color(1, 0.976, 0.816, 0.45)
 corner_radius_top_left = 20
@@ -71,7 +71,7 @@ corner_radius_top_right = 20
 corner_radius_bottom_right = 20
 corner_radius_bottom_left = 20
 
-[node name="MainMenu" type="Control"]
+[node name="MainMenu" type="Control" unique_id=433905841]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -81,7 +81,7 @@ grow_vertical = 2
 theme = ExtResource("1_theme")
 script = ExtResource("2_menu")
 
-[node name="Background" type="TextureRect" parent="."]
+[node name="Background" type="TextureRect" parent="." unique_id=1830957198]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -92,7 +92,7 @@ texture = ExtResource("4_bg")
 expand_mode = 1
 stretch_mode = 6
 
-[node name="TopRightMargin" type="MarginContainer" parent="."]
+[node name="TopRightMargin" type="MarginContainer" parent="." unique_id=2022588136]
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
@@ -104,7 +104,7 @@ mouse_filter = 2
 theme_override_constants/margin_top = 28
 theme_override_constants/margin_right = 24
 
-[node name="SettingsButton" type="Button" parent="TopRightMargin"]
+[node name="SettingsButton" type="Button" parent="TopRightMargin" unique_id=1420070405]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(78, 78)
 layout_mode = 2
@@ -116,7 +116,7 @@ icon_alignment = 1
 expand_icon = true
 script = ExtResource("3_tactile")
 
-[node name="BottomMargin" type="MarginContainer" parent="."]
+[node name="BottomMargin" type="MarginContainer" parent="." unique_id=1042503086]
 layout_mode = 1
 anchors_preset = 12
 anchor_top = 1.0
@@ -130,7 +130,7 @@ theme_override_constants/margin_left = 64
 theme_override_constants/margin_right = 64
 theme_override_constants/margin_bottom = 114
 
-[node name="PlayButton" type="Button" parent="BottomMargin"]
+[node name="PlayButton" type="Button" parent="BottomMargin" unique_id=955113096]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(390, 112)
 layout_mode = 2
@@ -138,17 +138,17 @@ size_flags_horizontal = 4
 size_flags_vertical = 8
 theme_override_colors/font_color = Color(0.431, 0.196, 0.055, 1)
 theme_override_colors/font_focus_color = Color(0.431, 0.196, 0.055, 1)
-theme_override_colors/font_hover_color = Color(0.431, 0.196, 0.055, 1)
 theme_override_colors/font_pressed_color = Color(0.431, 0.196, 0.055, 1)
+theme_override_colors/font_hover_color = Color(0.431, 0.196, 0.055, 1)
 theme_override_constants/outline_size = 0
 theme_override_font_sizes/font_size = 52
 theme_override_styles/normal = SubResource("PlayPill_normal")
-theme_override_styles/hover = SubResource("PlayPill_hover")
 theme_override_styles/pressed = SubResource("PlayPill_pressed")
+theme_override_styles/hover = SubResource("PlayPill_hover")
 text = "PLAY"
 script = ExtResource("3_tactile")
 
-[node name="TopGloss" type="Panel" parent="BottomMargin/PlayButton"]
+[node name="TopGloss" type="Panel" parent="BottomMargin/PlayButton" unique_id=1192012924]
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
