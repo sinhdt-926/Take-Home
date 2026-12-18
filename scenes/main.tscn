@@ -5,6 +5,7 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/result_panel.tscn" id="3_result"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_panel.tscn" id="4_settings"]
 [ext_resource type="PackedScene" path="res://scenes/ui/main_menu.tscn" id="5_menu"]
+[ext_resource type="PackedScene" path="res://scenes/ui/level_select.tscn" id="6_level_select"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -13,19 +14,11 @@ ambient_light_source = 2
 ambient_light_color = Color(0.94, 0.78, 0.85, 1)
 ambient_light_energy = 0.42
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
-shading_mode = 0
-albedo_color = Color(0.969, 0.851, 0.89, 1)
-
-[sub_resource type="PlaneMesh" id="PlaneMesh_floor"]
-material = SubResource("StandardMaterial3D_floor")
-size = Vector2(8, 10)
-
 [node name="Main" type="Node3D" unique_id=1614080967]
 script = ExtResource("1_gameview")
 
 [node name="Camera3D" type="Camera3D" parent="." unique_id=561845775]
-transform = Transform3D(1, 0, 0, 0, 0.57357645, 0.81915206, 0, -0.81915206, 0.57357645, 0, 16.4, 13)
+transform = Transform3D(1, 0, 0, 0, 0.43837115, 0.89879405, 0, -0.89879405, 0.43837115, 0, 18.4, 9.2)
 keep_aspect = 0
 projection = 1
 size = 9.0
@@ -45,10 +38,6 @@ directional_shadow_max_distance = 32.0
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=191215966]
 environment = SubResource("Environment_main")
 
-[node name="Floor" type="MeshInstance3D" parent="." unique_id=187886234]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.5)
-mesh = SubResource("PlaneMesh_floor")
-
 [node name="Board" type="Node3D" parent="." unique_id=199027207]
 unique_name_in_owner = true
 
@@ -63,8 +52,11 @@ unique_name_in_owner = true
 [node name="ResultPanel" parent="UI" unique_id=1820636379 instance=ExtResource("3_result")]
 unique_name_in_owner = true
 
-[node name="SettingsPanel" parent="UI" unique_id=348601063 instance=ExtResource("4_settings")]
+[node name="MainMenu" parent="UI" unique_id=1633863068 instance=ExtResource("5_menu")]
 unique_name_in_owner = true
 
-[node name="MainMenu" parent="UI" unique_id=1633863068 instance=ExtResource("5_menu")]
+[node name="LevelSelect" parent="UI" unique_id=1441033372 instance=ExtResource("6_level_select")]
+unique_name_in_owner = true
+
+[node name="SettingsPanel" parent="UI" unique_id=348601063 instance=ExtResource("4_settings")]
 unique_name_in_owner = true

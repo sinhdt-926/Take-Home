@@ -1,15 +1,14 @@
 class_name ResultPanel
 extends Control
-## Bảng Thắng/Thua (scenes/ui/result_panel.tscn) chuẩn hybrid-casual:
-## - Thắng: ribbon xanh + 3 ngôi sao nảy tuần tự + biểu tượng thạch vui + confetti pastel + nút NEXT LEVEL nổi bật + hàng phụ (Retry, Menu).
-## - Thua: ribbon đỏ san hô + biểu tượng thạch choáng lắc nhẹ + thẻ rung nhẹ + nút RETRY nổi bật + nút phụ Menu.
+## Bảng Thắng (Next, Retry, Menu + sao, confetti) / Thua (Retry, Menu).
 
 signal next_pressed
 signal retry_pressed
 signal menu_pressed
 
-const POP_TIME := 0.28
-const CONFETTI_COLORS: Array[Color] = [
+@export var pop_time := 0.28  ## thời gian thẻ bật ra
+@export_group("Confetti")
+@export var confetti_colors: Array[Color] = [
 	Color("#FF5D73"),
 	Color("#FFD34E"),
 	Color("#79D837"),
@@ -17,6 +16,10 @@ const CONFETTI_COLORS: Array[Color] = [
 	Color("#B77CFF"),
 	Color("#FF9A4D"),
 ]
+@export var confetti_count := 24
+@export var confetti_duration := Vector2(1.1, 1.9)  ## giây, ngẫu nhiên trong khoảng
+@export var confetti_spread := 240.0  ## px, độ toả ngang khi rơi
+@export_group("")
 
 @onready var _confetti_layer: Control = %ConfettiLayer
 @onready var _card: Control = %Card
@@ -40,14 +43,12 @@ const CONFETTI_COLORS: Array[Color] = [
 var _tween: Tween
 var _decor_tween: Tween
 
-
 func _ready() -> void:
 	_next_button.pressed.connect(next_pressed.emit)
 	_retry_small_button.pressed.connect(retry_pressed.emit)
 	_retry_primary_button.pressed.connect(retry_pressed.emit)
 	_win_menu_button.pressed.connect(menu_pressed.emit)
 	_lose_menu_button.pressed.connect(menu_pressed.emit)
-
 
 func show_result(won: bool, is_last_level: bool) -> void:
 	_clear_confetti()
@@ -69,7 +70,6 @@ func show_result(won: bool, is_last_level: bool) -> void:
 	show()
 	_play_entrance.call_deferred(won)
 
-
 func close() -> void:
 	if _tween != null:
 		_tween.kill()
@@ -77,7 +77,6 @@ func close() -> void:
 		_decor_tween.kill()
 	_clear_confetti()
 	hide()
-
 
 func _play_entrance(won: bool) -> void:
 	if _tween != null:
@@ -91,8 +90,8 @@ func _play_entrance(won: bool) -> void:
 	modulate.a = 0.0
 
 	_tween = create_tween().set_parallel()
-	_tween.tween_property(self, "modulate:a", 1.0, POP_TIME * 0.6)
-	_tween.tween_property(_card, "scale", Vector2.ONE, POP_TIME) \
+	_tween.tween_property(self, "modulate:a", 1.0, pop_time * 0.6)
+	_tween.tween_property(_card, "scale", Vector2.ONE, pop_time) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 	if won:
@@ -100,7 +99,6 @@ func _play_entrance(won: bool) -> void:
 		_spawn_confetti()
 	else:
 		_animate_lose_decor()
-
 
 func _animate_win_decor() -> void:
 	var stars: Array[Control] = [_star_1, _star_2, _star_3]
@@ -126,10 +124,9 @@ func _animate_win_decor() -> void:
 	_decor_tween.tween_property(_happy_jelly, "scale", Vector2(0.95, 1.07), 0.38) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-
 func _animate_lose_decor() -> void:
 	var shake := create_tween()
-	shake.tween_interval(POP_TIME * 0.5)
+	shake.tween_interval(pop_time * 0.5)
 	shake.tween_property(_card, "rotation", 0.035, 0.06)
 	shake.tween_property(_card, "rotation", -0.035, 0.08)
 	shake.tween_property(_card, "rotation", 0.02, 0.07)
@@ -143,27 +140,26 @@ func _animate_lose_decor() -> void:
 	_decor_tween.tween_property(_sad_jelly, "rotation", 0.09, 0.65) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-
 func _spawn_confetti() -> void:
 	var vp := get_viewport_rect().size
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
-	for i in 24:
+	for i in confetti_count:
 		var piece := ColorRect.new()
 		piece.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		piece.size = Vector2(rng.randf_range(12.0, 20.0), rng.randf_range(8.0, 14.0))
 		piece.pivot_offset = piece.size * 0.5
-		piece.color = CONFETTI_COLORS[i % CONFETTI_COLORS.size()]
+		piece.color = confetti_colors[i % confetti_colors.size()]
 		var start_x := vp.x * 0.5 + rng.randf_range(-160.0, 160.0)
 		var start_y := rng.randf_range(-30.0, 80.0)
 		piece.position = Vector2(start_x, start_y)
 		_confetti_layer.add_child(piece)
 
 		var end_pos := Vector2(
-			start_x + rng.randf_range(-240.0, 240.0),
+			start_x + rng.randf_range(-confetti_spread, confetti_spread),
 			vp.y * rng.randf_range(0.55, 0.95)
 		)
-		var duration := rng.randf_range(1.1, 1.9)
+		var duration := rng.randf_range(confetti_duration.x, confetti_duration.y)
 		var delay := rng.randf_range(0.0, 0.35)
 		var tw := create_tween()
 		tw.tween_interval(delay)
@@ -173,7 +169,6 @@ func _spawn_confetti() -> void:
 		tw.tween_property(piece, "rotation", rng.randf_range(-7.0, 7.0), duration)
 		tw.tween_property(piece, "modulate:a", 0.0, duration * 0.45).set_delay(duration * 0.55)
 		tw.chain().tween_callback(piece.queue_free)
-
 
 func _clear_confetti() -> void:
 	if _confetti_layer == null:

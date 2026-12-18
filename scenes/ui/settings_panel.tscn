@@ -3,8 +3,9 @@
 [ext_resource type="Theme" path="res://scenes/ui/ui_theme.tres" id="1_theme"]
 [ext_resource type="Script" path="res://view/ui/settings_panel.gd" id="2_settings"]
 [ext_resource type="Script" path="res://view/ui/tactile_button.gd" id="3_tactile"]
-[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_sound_on.svg" id="4_sound"]
-[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_music_on.svg" id="5_music"]
+[ext_resource type="Script" path="res://view/ui/switch_toggle.gd" id="4_switch"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_sound_on.svg" id="5_sound"]
+[ext_resource type="Texture2D" path="res://assets/ui_icons/icon_music_on.svg" id="6_music"]
 
 [node name="SettingsPanel" type="Control"]
 visible = false
@@ -44,17 +45,43 @@ theme_type_variation = &"ModalCard"
 layout_mode = 2
 theme_override_constants/separation = 22
 
-[node name="HeaderRibbon" type="PanelContainer" parent="Center/Card/VBox"]
+[node name="HeaderRow" type="HBoxContainer" parent="Center/Card/VBox"]
 layout_mode = 2
-size_flags_horizontal = 4
+theme_override_constants/separation = 8
+
+[node name="BalanceSpacer" type="Control" parent="Center/Card/VBox/HeaderRow"]
+custom_minimum_size = Vector2(54, 54)
+layout_mode = 2
+
+[node name="LeftSpacer" type="Control" parent="Center/Card/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="HeaderRibbon" type="PanelContainer" parent="Center/Card/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_vertical = 4
 theme_type_variation = &"RibbonSettings"
 
-[node name="TitleLabel" type="Label" parent="Center/Card/VBox/HeaderRibbon"]
+[node name="TitleLabel" type="Label" parent="Center/Card/VBox/HeaderRow/HeaderRibbon"]
 layout_mode = 2
 theme_type_variation = &"CardTitle"
 text = "SETTINGS"
 horizontal_alignment = 1
 vertical_alignment = 1
+
+[node name="RightSpacer" type="Control" parent="Center/Card/VBox/HeaderRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="CloseButton" type="Button" parent="Center/Card/VBox/HeaderRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(54, 54)
+layout_mode = 2
+size_flags_vertical = 0
+theme_type_variation = &"CoralButton"
+theme_override_font_sizes/font_size = 24
+text = "X"
+script = ExtResource("3_tactile")
 
 [node name="AudioWell" type="PanelContainer" parent="Center/Card/VBox"]
 layout_mode = 2
@@ -65,6 +92,7 @@ layout_mode = 2
 theme_override_constants/separation = 16
 
 [node name="SoundRow" type="HBoxContainer" parent="Center/Card/VBox/AudioWell/AudioRows"]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_constants/separation = 16
 
@@ -73,7 +101,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
 size_flags_vertical = 4
-texture = ExtResource("4_sound")
+texture = ExtResource("5_sound")
 expand_mode = 1
 stretch_mode = 5
 
@@ -83,15 +111,15 @@ size_flags_horizontal = 3
 text = "Sound"
 vertical_alignment = 1
 
-[node name="SoundToggle" type="Button" parent="Center/Card/VBox/AudioWell/AudioRows/SoundRow"]
+[node name="SoundToggle" type="BaseButton" parent="Center/Card/VBox/AudioWell/AudioRows/SoundRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(138, 68)
+custom_minimum_size = Vector2(138, 60)
 layout_mode = 2
-theme_type_variation = &"GreenButton"
-text = "ON"
-script = ExtResource("3_tactile")
+size_flags_vertical = 4
+script = ExtResource("4_switch")
 
 [node name="MusicRow" type="HBoxContainer" parent="Center/Card/VBox/AudioWell/AudioRows"]
+custom_minimum_size = Vector2(0, 64)
 layout_mode = 2
 theme_override_constants/separation = 16
 
@@ -100,7 +128,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(54, 54)
 layout_mode = 2
 size_flags_vertical = 4
-texture = ExtResource("5_music")
+texture = ExtResource("6_music")
 expand_mode = 1
 stretch_mode = 5
 
@@ -110,13 +138,12 @@ size_flags_horizontal = 3
 text = "Music"
 vertical_alignment = 1
 
-[node name="MusicToggle" type="Button" parent="Center/Card/VBox/AudioWell/AudioRows/MusicRow"]
+[node name="MusicToggle" type="BaseButton" parent="Center/Card/VBox/AudioWell/AudioRows/MusicRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(138, 68)
+custom_minimum_size = Vector2(138, 60)
 layout_mode = 2
-theme_type_variation = &"GreenButton"
-text = "ON"
-script = ExtResource("3_tactile")
+size_flags_vertical = 4
+script = ExtResource("4_switch")
 
 [node name="ResumeButton" type="Button" parent="Center/Card/VBox"]
 unique_name_in_owner = true
