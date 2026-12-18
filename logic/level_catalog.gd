@@ -5,7 +5,6 @@ extends RefCounted
 
 const LEVEL_DIR := "res://levels"
 
-
 static func list() -> PackedStringArray:
 	var files := PackedStringArray()
 	for file in DirAccess.get_files_at(LEVEL_DIR):
@@ -14,10 +13,8 @@ static func list() -> PackedStringArray:
 	files.sort()
 	return files
 
-
 static func count() -> int:
 	return list().size()
-
 
 ## Trả về null nếu chỉ số ngoài phạm vi hoặc file hỏng.
 static func load_index(index: int) -> LevelData:

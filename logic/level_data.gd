@@ -27,13 +27,11 @@ var tray_row: int = -1
 ## Sức chứa khay = số ô "K" (không đọc từ JSON).
 var holder_capacity: int = 0
 var blocks: Array[BlockData] = []
-## Mọi ô "#", kể cả viền.
 var obstacles: Array[Vector2i] = []
 ## Các ô "K", từ trái sang phải.
 var tray_cells: Array[Vector2i] = []
 var _rows: Array[String] = []
 var _parse_errors: Array[String] = []
-
 
 static func from_dict(d: Dictionary) -> LevelData:
 	var level := LevelData.new()
@@ -76,7 +74,6 @@ static func from_dict(d: Dictionary) -> LevelData:
 	level.holder_capacity = level.tray_cells.size()
 	return level
 
-
 static func load_file(path: String) -> LevelData:
 	if not FileAccess.file_exists(path):
 		push_error("Level file not found: " + path)
@@ -87,7 +84,6 @@ static func load_file(path: String) -> LevelData:
 		return null
 	return from_dict(data)
 
-
 ## Trả về danh sách lỗi; rỗng nghĩa là màn hợp lệ.
 func validate() -> Array[String]:
 	var errors: Array[String] = _parse_errors.duplicate()
@@ -97,8 +93,8 @@ func validate() -> Array[String]:
 	for b in blocks:
 		counts[b.color] = counts.get(b.color, 0) + 1
 	for color in counts:
-		if counts[color] % 3 != 0:
-			errors.append("color %s has %d blocks, must be a multiple of 3" % [color, counts[color]])
+		if counts[color] % Holder.MATCH_COUNT != 0:
+			errors.append("color %s has %d blocks, must be a multiple of %d" % [color, counts[color], Holder.MATCH_COUNT])
 	if height < MIN_HEIGHT:
 		errors.append("height must be >= %d (border, lot, lane, tray rows), got %d" % [MIN_HEIGHT, height])
 		return errors
@@ -108,12 +104,10 @@ func validate() -> Array[String]:
 	_check_walled(errors)
 	return errors
 
-
 func _symbol(x: int, y: int) -> String:
 	if y < 0 or y >= _rows.size() or x < 0 or x >= _rows[y].length():
 		return ""
 	return _rows[y][x]
-
 
 func _check_layout(errors: Array[String]) -> void:
 	for x in width:
@@ -139,7 +133,6 @@ func _check_layout(errors: Array[String]) -> void:
 		if tray_cells[i] != Vector2i(x0 + i, tray_row):
 			errors.append("tray: the %d 'K' cells must be contiguous and centered (x=%d..%d)" % [TRAY_SIZE, x0, x0 + TRAY_SIZE - 1])
 			return
-
 
 ## Khối bị "#" vây kín: dù gỡ hết khối khác cũng không bao giờ tới được làn.
 func _check_walled(errors: Array[String]) -> void:

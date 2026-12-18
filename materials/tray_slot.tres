@@ -1,0 +1,11 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" uid="uid://ccpww3etihbut" path="res://view/dashed_slot.gdshader" id="1_slot"]
+
+[resource]
+shader = ExtResource("1_slot")
+shader_parameter/fill_color = Color(0.97, 0.75, 0.82, 0.35)
+shader_parameter/line_color = Color(0.78, 0.33, 0.48, 1)
+shader_parameter/line_width = 0.06
+shader_parameter/inset = 0.06
+shader_parameter/dashes = 5.0

@@ -19,7 +19,6 @@ extends PrimitiveMesh
 		segments = value
 		request_update()
 
-
 func _create_mesh_array() -> Array:
 	var box := BoxMesh.new()
 	box.size = size
@@ -42,7 +41,6 @@ func _create_mesh_array() -> Array:
 	arrays[Mesh.ARRAY_NORMAL] = normals
 	arrays[Mesh.ARRAY_TANGENT] = null  # tangent cũ không còn đúng; không dùng normal map
 	return arrays
-
 
 ## Nửa trong của lưới chia -> phần phẳng, nửa ngoài -> phần bo (để phần bo đủ mịn).
 func _remap(p: Vector3, half: Vector3, core: Vector3) -> Vector3:

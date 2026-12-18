@@ -2,12 +2,19 @@ extends Node3D
 ## Script gốc của scenes/main.tscn: dựng màn từ LevelData, nhận chạm, chạy animation.
 ## Luật chơi nằm hết trong GameState; ở đây chỉ hiển thị kết quả tap().
 
+## Kỹ thuật, không ảnh hưởng hình ảnh (camera trực giao): chỉ cần đủ xa để không cắt khối.
 const CAMERA_DISTANCE := 20.0
-const RESULT_PADDING := 0.3  # nghỉ thêm sau animation cuối rồi mới hiện Thắng/Thua
-const TILE_SIZE := 0.94  # ô lưới nhỏ hơn 1 ô một chút -> khe hở thành đường kẻ lưới
 const CANDY_SHADER := preload("res://view/candy.gdshader")
-const OUTLINE_COLOR := Color("#6b2335")
-const PALETTE := {  # màu thạch
+
+## Gốc của block_scene phải có script BlockView.
+@export var block_scene: PackedScene = preload("res://scenes/jelly_block.tscn")
+@export var curb_scene: PackedScene = preload("res://scenes/curb.tscn")
+## Nghỉ thêm (giây) sau animation cuối rồi mới hiện bảng Thắng/Thua.
+@export_range(0.0, 2.0, 0.05) var result_delay := 0.3
+
+@export_group("Kẹo")
+## Tên màu trong file màn (LevelData.VALID_COLORS) -> màu hiển thị.
+@export var palette: Dictionary[String, Color] = {
 	"red": Color("#ff5d73"),
 	"blue": Color("#4fb3ff"),
 	"green": Color("#5fd68a"),
@@ -17,10 +24,31 @@ const PALETTE := {  # màu thạch
 	"pink": Color("#ff8fc8"),
 	"cyan": Color("#45dbe0"),
 }
+@export var outline_color := Color("#6b2335")
+@export_range(0.0, 0.1, 0.002) var outline_width := 0.038
+## Độ bóng của khối đang ngủ (bị chặn); 1 = bóng như khối thức.
+@export_range(0.0, 1.0, 0.05) var sleep_gloss := 0.35
 
-## Viên thạch (gốc phải có script BlockView) và bệ chặn "#": chỉnh hình dáng trong scene của chúng.
-@export var block_scene: PackedScene = preload("res://scenes/jelly_block.tscn")
-@export var curb_scene: PackedScene = preload("res://scenes/curb.tscn")
+@export_group("Bàn chơi")
+## Ô lưới nhỏ hơn 1 ô một chút -> khe hở thành đường kẻ lưới.
+@export_range(0.5, 1.0, 0.01) var tile_size := 0.94
+@export var tile_material: Material = preload("res://materials/board_tile.tres")
+## Ô khay (mặc định: shader viền nét đứt, chỉnh màu/nét trong file material).
+@export var slot_material: Material = preload("res://materials/tray_slot.tres")
+@export_range(0.5, 1.0, 0.01) var slot_size := 0.96
+
+@export_group("Camera")
+## Lề quanh lưới (ô). Giảm để zoom gần hơn, tăng để lùi ra.
+@export_range(0.0, 3.0, 0.05) var camera_margin: float = BoardLayout.MARGIN:
+	set(v):
+		camera_margin = v
+		_fit_camera()
+## Dời khung nhìn lên/xuống (ô). Dương = bàn chơi dịch xuống dưới màn hình.
+@export_range(-3.0, 3.0, 0.05) var camera_shift: float = 0.4:
+	set(v):
+		camera_shift = v
+		_fit_camera()
+@export_group("")
 
 var state: GameState
 var layout: BoardLayout
@@ -31,38 +59,36 @@ var _tray_views: Array[BlockView] = []  # cùng thứ tự với state.holder.it
 var _slot_busy_until: Dictionary = {}  # slot_index -> msec (ô khay đang có bộ 3 chờ nổ)
 var _materials: Dictionary = {}  # color -> [thức, ngủ] (shader kẹo cel + next_pass viền grow)
 var _slot_mesh: PlaneMesh
-var _slot_material: StandardMaterial3D
 var _tile_mesh: PlaneMesh
-var _tile_material: StandardMaterial3D
-var _road_material: StandardMaterial3D
 var _grid_root: Node3D
 
 @onready var camera: Camera3D = $Camera3D
-@onready var floor_mesh: MeshInstance3D = $Floor
 @onready var board_root: Node3D = %Board
 @onready var tray_root: Node3D = %Tray
 @onready var hud: Hud = %Hud
 @onready var result_panel: ResultPanel = %ResultPanel
 @onready var settings_panel: SettingsPanel = %SettingsPanel
 @onready var main_menu: MainMenu = %MainMenu
-
+@onready var level_select: LevelSelect = %LevelSelect
 
 func _ready() -> void:
 	_build_materials()
 	_grid_root = Node3D.new()
 	_grid_root.name = "Grid"
 	add_child(_grid_root)
-	hud.settings_pressed.connect(_open_settings)
+	hud.settings_pressed.connect(func() -> void: _open_settings(false))
 	hud.restart_pressed.connect(func() -> void: start(current_level))
 	settings_panel.quit_pressed.connect(_open_main_menu)
 	result_panel.retry_pressed.connect(func() -> void: start(current_level))
 	result_panel.next_pressed.connect(func() -> void: start((current_level + 1) % LevelCatalog.count()))
 	result_panel.menu_pressed.connect(_open_main_menu)
-	main_menu.play_pressed.connect(_on_menu_play)
+	main_menu.play_pressed.connect(_open_level_select)
+	main_menu.settings_pressed.connect(func() -> void: _open_settings(true))
+	level_select.back_pressed.connect(_open_main_menu)
+	level_select.level_selected.connect(_on_level_selected)
 	get_viewport().size_changed.connect(_fit_camera)
 	start(0)
 	_open_main_menu()
-
 
 func start(level_index: int) -> void:
 	var level := LevelCatalog.load_index(level_index)
@@ -71,8 +97,7 @@ func start(level_index: int) -> void:
 		return
 	var errors := level.validate()
 	if not errors.is_empty():
-		_show_error("Level %d error: %s" % [level_index + 1, errors[0]])
-		push_error("Level %d invalid: %s" % [level_index + 1, ", ".join(errors)])
+		_show_error("Level %d error: %s" % [level_index + 1, ", ".join(errors)])
 		return
 
 	current_level = level_index
@@ -89,17 +114,15 @@ func start(level_index: int) -> void:
 		var view := block_scene.instantiate() as BlockView
 		board_root.add_child(view)
 		var mats: Array = _materials[b.color]
-		view.setup(b.id, mats[0], mats[1], PALETTE[b.color])
+		view.setup(b.id, mats[0], mats[1], palette[b.color])
 		view.position = layout.cell_to_world(b.cell) + Vector3(0, BlockView.HEIGHT / 2.0, 0)
 		_block_views[b.id] = view
 
-	# Vẽ đúng lưới của màn: ô bãi màu kem, làn màu caramel, "#" là thanh socola, ô "K" là khay
-	# (bên dưới). Ô "." ở hai đầu hàng khay không vẽ gì.
 	for c in level.obstacles:
 		var curb := curb_scene.instantiate() as Node3D
 		curb.position = layout.cell_to_world(c)
 		_grid_root.add_child(curb)
-	for y in level.tray_row:
+	for y in level.lane_row:  # làn và hàng khay không vẽ ô lưới
 		for x in level.width:
 			var c := Vector2i(x, y)
 			if state.board.is_obstacle(c):
@@ -107,24 +130,20 @@ func start(level_index: int) -> void:
 			var tile := MeshInstance3D.new()
 			tile.mesh = _tile_mesh
 			tile.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			tile.material_override = _road_material if y == level.lane_row else _tile_material
+			tile.material_override = tile_material
 			tile.position = layout.cell_to_world(c) + Vector3(0, 0.005, 0)
 			_grid_root.add_child(tile)
 
-	for i in level.holder_capacity:
-		var slot := MeshInstance3D.new()
-		slot.mesh = _slot_mesh
-		slot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		slot.material_override = _slot_material
-		slot.position = layout.tray_slot_pos(i) + Vector3(0, 0.01, 0)
-		tray_root.add_child(slot)
+	_build_tray(level.holder_capacity)
 
 	hud.set_level(level_index + 1)
 	result_panel.close()
 	settings_panel.close()
 	_refresh_open()
 	_fit_camera()
-
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null and not main_menu.visible and not level_select.visible:
+		audio.play_game_music()
 
 ## Điểm vào cho cả input lẫn script kiểm thử.
 func tap_block(id: int) -> Dictionary:
@@ -138,9 +157,8 @@ func tap_block(id: int) -> Dictionary:
 			_animate_collect(result)
 	return result
 
-
 func _unhandled_input(event: InputEvent) -> void:
-	if main_menu.visible or settings_panel.visible or result_panel.visible:
+	if main_menu.visible or level_select.visible or settings_panel.visible or result_panel.visible:
 		return
 	var mb := event as InputEventMouseButton
 	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
@@ -153,7 +171,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		tap_block(id)
 		get_viewport().set_input_as_handled()
 
-
 func _screen_to_cell(screen_pos: Vector2) -> Vector2i:
 	if layout == null:
 		return Vector2i(-1, -1)
@@ -163,7 +180,6 @@ func _screen_to_cell(screen_pos: Vector2) -> Vector2i:
 	if hit == null:
 		return Vector2i(-1, -1)
 	return layout.world_to_cell(hit)
-
 
 func _animate_collect(result: Dictionary) -> void:
 	var view: BlockView = _block_views[result["block"]]
@@ -175,6 +191,9 @@ func _animate_collect(result: Dictionary) -> void:
 	_tray_views.insert(index, view)
 	var enter_after: int = int(_slot_busy_until.get(index, 0))
 	view.travel(steps, enter_after)
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null:
+		audio.play_woosh()
 
 	for i in _tray_views.size():
 		if _tray_views[i] != view:
@@ -197,7 +216,7 @@ func _animate_collect(result: Dictionary) -> void:
 				valid_slots += 1
 		if valid_slots > 0:
 			gather_center /= float(valid_slots)
-		var slot_clear_time := pop_time + int(BlockView.MATCH_TIME * BlockView.POP_CLEAR_RATIO * 1000.0)
+		var slot_clear_time := pop_time + group[0].pop_clear_msec()
 		for s in group_slots:
 			if s >= 0:
 				_slot_busy_until[s] = maxi(int(_slot_busy_until.get(s, 0)), slot_clear_time)
@@ -207,11 +226,19 @@ func _animate_collect(result: Dictionary) -> void:
 			v.pop_at(pop_time, gather_center)
 		for i in _tray_views.size():
 			_tray_views[i].slide_to(_tray_pos(i), slot_clear_time)
+		var burst_delay := maxf(0.0, float(pop_time - BlockView.now_msec()) / 1000.0 + group[0].match_time * group[0].pop_gather)
+		var for_state := state
+		get_tree().create_timer(burst_delay).timeout.connect(func() -> void:
+			if state != for_state:
+				return
+			var pop_audio := get_node_or_null("/root/AudioManager")
+			if pop_audio != null:
+				pop_audio.play_bubble_pop()
+		)
 
 	_refresh_open()
 	if result["status"] != GameState.Status.PLAYING:
 		_show_result_when_idle(result["status"])
-
 
 ## Đợi mọi khối dừng hẳn (trượt xong, dồn chỗ xong, nổ xong) rồi mới hiện Thắng/Thua.
 func _show_result_when_idle(status: GameState.Status) -> void:
@@ -222,12 +249,17 @@ func _show_result_when_idle(status: GameState.Status) -> void:
 			return
 		if _all_blocks_idle():
 			break
-	await get_tree().create_timer(RESULT_PADDING).timeout
+	await get_tree().create_timer(result_delay).timeout
 	if for_state != state:
 		return
 	var won := status == GameState.Status.WON
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null:
+		if won:
+			audio.play_win()
+		else:
+			audio.play_fail()
 	result_panel.show_result(won, current_level == LevelCatalog.count() - 1)
-
 
 func _all_blocks_idle() -> bool:
 	for child in board_root.get_children():
@@ -236,75 +268,96 @@ func _all_blocks_idle() -> bool:
 			return false
 	return true
 
-
 func _tray_pos(i: int) -> Vector3:
 	return layout.tray_slot_pos(i) + Vector3(0, BlockView.HEIGHT / 2.0, 0)
-
 
 func _refresh_open() -> void:
 	for id in state.board.remaining():
 		_block_views[id].set_open(state.board.is_open(id))
 
-
 func _fit_camera() -> void:
 	if layout == null:
 		return
+	# Góc nghiêng chỉnh ở Rotation X của node Camera3D trong main.tscn (-90 = nhìn thẳng xuống,
+	# -60..-70 = nghiêng nhẹ). Ở đây chỉ tính vị trí + zoom cho vừa lưới theo góc đó.
+	var pitch_deg := clampf(-camera.rotation_degrees.x, 10.0, 90.0)
+	var pitch := deg_to_rad(pitch_deg)
+	layout.margin = camera_margin
 	var vp := get_viewport().get_visible_rect().size
-	var pitch := deg_to_rad(BoardLayout.CAMERA_PITCH_DEG)
 	camera.keep_aspect = Camera3D.KEEP_WIDTH
-	camera.size = layout.camera_size(vp.y / vp.x)
-	camera.rotation_degrees = Vector3(-BoardLayout.CAMERA_PITCH_DEG, 0, 0)
-	camera.position = layout.focus_point() + Vector3(0, sin(pitch), cos(pitch)) * CAMERA_DISTANCE
-	(floor_mesh.mesh as PlaneMesh).size = layout.floor_size()
-	floor_mesh.position = Vector3(layout.focus_point().x, 0, layout.focus_point().z)
-
+	camera.size = layout.camera_size(vp.y / vp.x, pitch_deg)
+	camera.rotation_degrees = Vector3(-pitch_deg, 0, 0)  # bỏ xoay Y/Z: công thức vị trí giả định nhìn thẳng về -Z
+	# Nhìn vào giữa thân khối (không phải mặt sàn) để lưới cân giữa màn; camera_shift dời khung
+	# nhìn theo trục dọc màn hình (camera.basis.y) -> bàn chơi né thanh HUD phía trên.
+	var focus := Vector3(0, BlockView.HEIGHT / 2.0, 0)
+	camera.position = focus + Vector3(0, sin(pitch), cos(pitch)) * CAMERA_DISTANCE \
+			+ camera.basis.y * camera_shift
 
 func _build_materials() -> void:
 	var outline := StandardMaterial3D.new()
 	outline.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	outline.cull_mode = BaseMaterial3D.CULL_FRONT
-	outline.albedo_color = OUTLINE_COLOR
+	outline.albedo_color = outline_color
 	outline.grow = true
-	outline.grow_amount = 0.038
+	outline.grow_amount = outline_width
 
-	for color_name in PALETTE:
-		var base: Color = PALETTE[color_name]
+	for color_name in LevelData.VALID_COLORS:
+		if not palette.has(color_name):
+			push_warning("palette thiếu màu '%s' -> dùng màu xám" % color_name)
+			palette[color_name] = Color.GRAY
+	for color_name in palette:
+		var base: Color = palette[color_name]
 		var open := ShaderMaterial.new()
 		open.shader = CANDY_SHADER
 		open.set_shader_parameter("base_color", base)
 		open.next_pass = outline
 		var closed := open.duplicate() as ShaderMaterial
-		closed.set_shader_parameter("gloss", 0.35)
-		closed.next_pass = outline
+		closed.set_shader_parameter("gloss", sleep_gloss)
 		_materials[color_name] = [open, closed]
 	_tile_mesh = PlaneMesh.new()
-	_tile_mesh.size = Vector2(TILE_SIZE, TILE_SIZE)
-	_tile_material = StandardMaterial3D.new()
-	_tile_material.albedo_color = Color("#efd6c0")
-	_tile_material.roughness = 1.0
-	_road_material = StandardMaterial3D.new()
-	_road_material.albedo_color = Color("#d8a065")
-	_road_material.roughness = 1.0
+	_tile_mesh.size = Vector2(tile_size, tile_size)
 	_slot_mesh = PlaneMesh.new()
-	_slot_mesh.size = Vector2(0.95, 0.95)
-	_slot_material = StandardMaterial3D.new()
-	_slot_material.albedo_color = Color(0.84, 0.55, 0.66, 0.78)
-	_slot_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_slot_material.roughness = 1.0
+	_slot_mesh.size = Vector2(slot_size, slot_size)
 
-func _open_settings() -> void:
-	if result_panel.visible or main_menu.visible:
+func _build_tray(capacity: int) -> void:
+	for i in capacity:
+		var slot := MeshInstance3D.new()
+		slot.mesh = _slot_mesh
+		slot.material_override = slot_material
+		slot.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		slot.position = layout.tray_slot_pos(i) + Vector3(0, 0.01, 0)
+		tray_root.add_child(slot)
+
+func _open_settings(from_menu: bool = false) -> void:
+	if result_panel.visible:
 		return
-	settings_panel.open()
+	if from_menu and not main_menu.visible:
+		return
+	if not from_menu and (main_menu.visible or level_select.visible):
+		return
+	settings_panel.open(from_menu)
 
 func _open_main_menu() -> void:
 	result_panel.close()
 	settings_panel.close()
+	level_select.close()
 	hud.hide()
-	main_menu.open(current_level, LevelCatalog.count())
+	main_menu.open()
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null:
+		audio.play_menu_music()
 
-func _on_menu_play(level_index: int) -> void:
+func _open_level_select() -> void:
 	main_menu.close()
+	settings_panel.close()
+	hud.hide()
+	level_select.open(LevelCatalog.count())
+	var audio := get_node_or_null("/root/AudioManager")
+	if audio != null:
+		audio.play_menu_music()
+
+func _on_level_selected(level_index: int) -> void:
+	level_select.close()
 	hud.show()
 	start(level_index)
 

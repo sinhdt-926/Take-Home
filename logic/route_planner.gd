@@ -3,7 +3,6 @@ extends RefCounted
 ## Lộ trình trên lưới của màn, từ một khối tới ô khay của nó. Mọi bước đều sang ô kề cạnh.
 ## Khối chỉ đi qua ô trống (Board.is_free: bãi + làn) và đúng ô khay đích; không bao giờ ra ngoài lưới.
 
-
 ## Đường ngắn nhất (BFS) từ `start` tới ô khay `slot_index` (board.tray_cell).
 ## Không gồm `start`, phần tử cuối là ô khay. Rỗng nếu không có đường (khối bị vây).
 ## Khi hai đường dài bằng nhau, thứ tự Board.DIRS quyết định (ưu tiên đi xuống phía khay).
